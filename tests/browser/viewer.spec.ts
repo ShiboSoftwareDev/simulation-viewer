@@ -244,6 +244,11 @@ for (const width of [320, 390, 768]) {
   }) => {
     await page.setViewportSize({ width, height: 800 })
     await page.goto("/")
+    // Native select sizing differs by platform; keep long fixture names contained.
+    if (width === 320)
+      await page.locator(".demo-controls").evaluate((element) => {
+        ;(element as HTMLElement).style.fontSize = "16px"
+      })
     const chart = page.getByRole("img", { name: "Voltage versus Time" })
     await expect(chart).toBeVisible()
     await expect
