@@ -1,6 +1,6 @@
 # Simulation Viewer
 
-An independent React workspace for saved [Circuit JSON](https://github.com/tscircuit/circuit-json) simulation results. Aligned plots, a searchable signal panel, linked sample cursors, and raw CSV export are built into the viewer. Charts render directly as React SVG elements; `circuit-to-svg` continues to own static graph generation.
+An embeddable React viewer for saved [Circuit JSON](https://github.com/tscircuit/circuit-json) simulation results. It renders plots, inline trace labels, and sample readouts directly as React SVG elements. `circuit-to-svg` continues to own static graph generation.
 
 This repository is incubating under `ShiboSoftwareDev` before migration to tscircuit. Nothing is published to npm yet.
 
@@ -8,7 +8,7 @@ This repository is incubating under `ShiboSoftwareDev` before migration to tscir
 
 ![Linked AC magnitude and phase in dark mode](docs/images/ac.png)
 
-See the [interaction and design decisions](docs/viewer-design.md) for reference sources, cursor semantics, and responsive behavior.
+See [embedding and interaction notes](docs/viewer-design.md) for the component boundary and examples.
 
 ## Develop
 
@@ -20,6 +20,8 @@ npm run dev
 ```
 
 Open the development server on port 3000. The demo includes transient, DC, AC, oscilloscope, channel/eye, large-recording, empty, and error examples. Open a saved Circuit JSON file with the file picker; it is processed locally without an upload service. Demo waveforms are explicitly synthetic.
+
+The demo's file picker, export, and appearance controls live outside the component. Open `/?embedded` to see two independent viewers in host panels.
 
 ## Consume the package
 
@@ -52,10 +54,13 @@ React and React DOM 18+ and Circuit JSON 0.0.565+ are peers. The component suppo
 | `onSimulationChange(id)` | Called when the user selects a simulation. |
 | `acSweepView` | Optional controlled `"both"`, `"magnitude"`, or `"phase"`. Defaults to `"both"` with linked magnitude and phase plots. The headless `AcSweepView` type still accepts only magnitude or phase; the component exports `AcSweepDisplay`. |
 | `onAcSweepViewChange(view)` | Called when the user changes the AC view. |
-| `theme`, `onThemeChange(theme)` | Optional controlled `"light"` or `"dark"`. Otherwise the display menu owns appearance, initially light. |
+| `theme` | Host-selected `"light"` or `"dark"`; defaults to light. |
+| `showControls` | Defaults to true. Shows only applicable simulation, eye-result, and AC selectors. Set false when the host owns selection. A single transient result has no selector row. |
+| `showGrid` | Defaults to true. Host-controlled grid visibility. |
+| `eyeDiagramId`, `onEyeDiagramChange(id)` | Optional controlled eye selection and change callback. An empty ID displays the channel waveform. |
 | `isLoading`, `error` | Host-provided simulation status. Distinct from absent or malformed results. |
-| `width`, `height` | Optional outer dimensions in pixels; height defaults to 640px. Plots share available space and scroll when needed. Use `containerStyle={{ height: "100%" }}` inside a host with a defined height. |
-| `plotHeight` | Optional fixed plot height, minimum 180px. Without it, plots fill the workspace with readable text. |
+| `width`, `height` | Optional outer dimensions in pixels; height defaults to 500px. Plots share available space and scroll when needed. Use `containerStyle={{ height: "100%" }}` inside a host with a defined height. |
+| `plotHeight` | Optional fixed plot height, minimum 180px. Otherwise plots share the available height with readable text. |
 | `className`, `containerStyle` | Container styling. The viewer follows the container width. |
 
 `AnalogSimulationViewer` is a deprecated alias of the same component. `hideSchematic` is accepted as a deprecated compatibility prop; the standalone viewer always shows results without a schematic.
@@ -69,13 +74,13 @@ React and React DOM 18+ and Circuit JSON 0.0.565+ are peers. The component suppo
 - Probe and oscilloscope names/colors, volts/amps per division, center values, and display offsets. Scope scaling affects display only; sample readouts show physical measurements.
 - Saved PCB channel waveforms and declared receiver eye diagrams from the published Circuit JSON schema.
 
-Voltage and current have separate plots unless scope metadata explicitly maps them to divisions. All panes share an x domain and aligned axis margins. Hiding a signal preserves axis scales. In the signal panel, the colored checkbox controls visibility, the name selects the inspection reference, and **Isolate** shows only that signal. Search filters the list without hiding plotted signals. With no cursor, the value column explicitly shows the final recorded value.
+Voltage and current have separate plots unless scope metadata explicitly maps them to divisions. All plots share an x domain and aligned axis margins. Click a trace label to toggle its visibility; axes remain stable. Trace titles expose original sample counts, eye-window counts, and scope scale/offset metadata.
 
-Hover for recorded sample values; click to hold a sample. Focus a plot and use Left/Right or Home/End to step through the selected visible signal. Enter holds the current sample; Escape clears cursors. Keyboard readings are announced to assistive technology. **Compare** places A/B cursors, shows B − A differences, and lets you choose which cursor a plot click or key press moves. Cursors snap to actual samples; other signals use their nearest recorded sample without interpolation. Combined AC inspection shows both magnitude and phase. Eye plots deliberately omit ambiguous sample cursors across overlaid windows.
+Hover or tap a plot for recorded sample values; click to hold them. Values appear inline beneath trace labels. Focus a plot and use Left/Right or Home/End to step through its first visible signal. Enter holds the current sample; Escape or the contextual Clear action releases it. Keyboard readings are announced to assistive technology. Other signals use their nearest recorded samples without interpolation. The cursor is linked across plots, including combined AC magnitude/phase. Eye plots omit ambiguous sample cursors across overlaid windows.
 
-**Export CSV** includes every original sample, including hidden signals, at full numeric precision in physical units. In combined AC mode it includes both magnitude and phase rows, distinguished by unit. Eye exports contain the original absolute-time recording, rather than folded or interpolated windows. The `toSimulationCsv(data)` helper is also available from `./data`.
+CSV export belongs to the host. The `toSimulationCsv(data)` helper from `./data` exports the complete prepared model at full numeric precision in physical units, independently of trace visibility. Eye exports contain the original absolute-time recording rather than folded or interpolated windows. The demo shows host-side export, including both AC quantities when selected.
 
-The signal panel collapses to a focus-managed drawer when the viewer's own container is narrower than 720px, including embedded desktop layouts. Display settings contain appearance and grid visibility. Wheel and drag gestures leave chart scales fixed; page/plot scrolling remains available.
+The component has no branding, app header, sidebar, status bar, export toolbar, or appearance menu. Its outer surface has no border, radius, or shadow; the host owns those. The same layout adapts to narrow containers. Wheel and drag gestures leave chart scales fixed; page/plot scrolling remains available.
 
 Large recordings keep all original points in the model. Only SVG display geometry is reduced: each sample bucket preserves its first/last point and extrema in sample order. Axes and sample readouts use the complete recording. This is display reduction, not solver resampling.
 
@@ -119,4 +124,4 @@ npm run test:browser
 npm run build:demo
 ```
 
-To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. Browser tests cover 320px, 390px, and 768px widths, embedded resizing, drawer focus, visibility/isolation, linked inspection and comparison, CSV downloads, errors, eyes, and large recordings. Automated axe WCAG AA scans run on both themes. CI runs the same checks. See [migration notes](docs/migration.md) for the Runframe transition and [third-party notices](THIRD_PARTY_NOTICES.md) for fixture attribution.
+To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`. Browser tests cover 320px, 390px, and 768px widths, independent embedded instances, host-controlled appearance/selection, trace toggles, linked inspection, host-side CSV, errors, eyes, and large recordings. Automated axe WCAG AA scans run on both themes. CI runs the same checks. See [migration notes](docs/migration.md) for the Runframe transition and [third-party notices](THIRD_PARTY_NOTICES.md) for fixture attribution.

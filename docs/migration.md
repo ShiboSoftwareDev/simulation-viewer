@@ -6,7 +6,7 @@ The repository and package currently belong to ShiboSoftwareDev. No upstream int
 
 | Layer | Responsibility |
 | --- | --- |
-| `simulation-viewer` | Responsive React charts, selectors, trace visibility, cursor/sample readouts, and UI states. |
+| `simulation-viewer` | Embeddable React plots, contextual selectors, inline trace toggles/readouts, and UI states. |
 | `simulation-viewer/data` | Circuit JSON result interpretation, physical units, labels, scope transforms, and recorded eye-window folding. No React or SVG generation. |
 | `circuit-to-svg` | Static graph and combined schematic SVG exports. Existing APIs remain intact. |
 | Simulation engine/host | Running simulations, storing results, and passing loading/error state into the viewer. |
@@ -41,6 +41,8 @@ import { SimulationViewer } from "@tscircuit/simulation-viewer"
 ```
 
 The `@tscircuit` name above is the intended future name, not an existing release from this repository. During evaluation, use the `@shibosoftwaredev` packed package name instead.
+
+The host owns the surrounding border, tabs, application title, theme controls, and export actions. Use `showControls={false}` when it also owns result selection, and pass `simulationExperimentId`, `eyeDiagramId`, and `acSweepView` as appropriate. `theme` and `showGrid` are host-controlled props. `toSimulationCsv` is a headless helper for host export actions.
 
 The simulation tab now shows results only. If a host also needs the circuit, compose its existing `SchematicViewer` in a separate pane, with navigation restricted to that pane. Retire the `hideSchematicInAnalogSimulation` setting after callers migrate. The compatibility component alias and ignored `hideSchematic` prop ease the initial import change. Schematic-specific `colorOverrides` are not a viewer prop; use scoped chart CSS variables for styling.
 

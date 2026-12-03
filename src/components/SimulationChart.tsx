@@ -3,7 +3,7 @@ import { project, reduceSamples, type Axis } from "../data/axes"
 import { formatNumber, getDisplayUnit } from "../data/format"
 import { getDisplayY } from "../data/prepareSimulationData"
 import type { SimulationData, SimulationSeries } from "../data/types"
-import { findNearestSample } from "./measurements"
+import { findNearestSample, readValue } from "./measurements"
 
 export { findNearestSample } from "./measurements"
 
@@ -31,9 +31,10 @@ export function SimulationChart({
   visible,
   xAxis,
   axisLeft,
-  cursorA,
-  cursorB,
-  selectedId,
+  cursorX,
+  held,
+  onToggle,
+  onClear,
   grid,
   plotHeight,
   onHover,
@@ -44,14 +45,15 @@ export function SimulationChart({
   visible: ReadonlySet<string>
   xAxis: Axis
   axisLeft: number
-  cursorA: number | null
-  cursorB: number | null
-  selectedId?: string
+  cursorX: number | null
+  held: boolean
+  onToggle: (id: string) => void
+  onClear: () => void
   grid: boolean
   plotHeight?: number
-  onHover: (x: number | null) => void
-  onPlace: (x: number) => void
-  onStep: (key: string) => void
+  onHover: (x: number | null, referenceId?: string) => void
+  onPlace: (x: number, referenceId?: string) => void
+  onStep: (key: string, referenceId?: string) => void
 }): React.JSX.Element {
   const frameRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 800, height: 260 })
@@ -156,20 +158,11 @@ export function SimulationChart({
             ratio * (Math.log10(xAxis.max) - Math.log10(xAxis.min)))
       : xAxis.min + ratio * (xAxis.max - xAxis.min)
   }
-  const cursor = (value: number, label: string): React.JSX.Element => {
+  const cursor = (value: number): React.JSX.Element => {
     const x = project(value, xAxis, left, right)
     return (
-      <g
-        className={`simv-cursor simv-cursor-${label.toLowerCase()}`}
-        data-cursor={label}
-      >
-        <line
-          x1={x}
-          x2={x}
-          y1={top}
-          y2={bottom}
-          strokeDasharray={label === "B" ? "3 3" : "5 3"}
-        />
+      <g className="simv-cursor" data-cursor="sample">
+        <line x1={x} x2={x} y1={top} y2={bottom} strokeDasharray="4 4" />
         {series.map((entry) => {
           const sample = findNearestSample(entry.points, value)
           return sample ? (
@@ -177,27 +170,13 @@ export function SimulationChart({
               key={entry.id}
               cx={project(sample.x, xAxis, left, right)}
               cy={project(getDisplayY(sample, entry), yAxis, bottom, top)}
-              r="3.5"
+              r="3"
               fill={entry.color}
               stroke="var(--simv-bg)"
               strokeWidth="1.5"
             />
           ) : null
         })}
-        <rect
-          x={Math.max(left, Math.min(right - 18, x - 9))}
-          y={top}
-          width="18"
-          height="17"
-          rx="3"
-        />
-        <text
-          x={Math.max(left + 9, Math.min(right - 9, x))}
-          y={top + 12}
-          textAnchor="middle"
-        >
-          {label}
-        </text>
       </g>
     )
   }
@@ -206,21 +185,73 @@ export function SimulationChart({
     <section
       className="simv-chart"
       aria-label={pane.title}
-      style={plotHeight ? { flex: "0 0 auto" } : undefined}
+      style={plotHeight !== undefined ? { flex: "0 0 auto" } : undefined}
     >
       <div className="simv-chart-heading">
         <h3>{pane.title}</h3>
-        <span>
-          {pane.data.kind === "eye"
-            ? "2 UI · overlapping windows"
-            : `${xAxis.scale === "log" ? "Logarithmic" : "Linear"} ${pane.data.xAxis.label.toLowerCase()}`}
-        </span>
+        {allowCursor && (
+          <div className="simv-coordinate">
+            {cursorX !== null && (
+              <>
+                <output aria-label={`${pane.title} sample coordinate`}>
+                  {readValue(cursorX, pane.data.xAxis.unit)}
+                </output>
+                {held && (
+                  <button
+                    type="button"
+                    onClick={onClear}
+                    aria-label={`Clear ${pane.title.toLowerCase()} sample`}
+                  >
+                    Clear
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      <div
+        className="simv-legend"
+        role="group"
+        aria-label={`${pane.title} traces`}
+      >
+        {pane.series.map((entry) => {
+          const point =
+            cursorX !== null && allowCursor
+              ? findNearestSample(entry.points, cursorX)
+              : undefined
+          const description = `${entry.label} · ${entry.points.length.toLocaleString("en-US")} samples${entry.windows ? ` · ${entry.windows.length.toLocaleString("en-US")} eye windows` : ""}${entry.scope ? ` · ${readValue(entry.scope.unitsPerDiv, entry.unit)}/div · center ${readValue(entry.scope.center, entry.unit)} · offset ${entry.scope.offsetDivs} div` : ""}`
+          return (
+            <button
+              type="button"
+              key={entry.id}
+              className="simv-trace"
+              aria-label={`Toggle ${entry.label}`}
+              aria-pressed={visible.has(entry.id)}
+              title={description}
+              onClick={() => onToggle(entry.id)}
+            >
+              <span className="simv-trace-label">
+                <span
+                  className="simv-trace-line"
+                  style={{ background: entry.color }}
+                />
+                {entry.label}
+              </span>
+              <span className="simv-trace-value" aria-hidden="true">
+                {point && visible.has(entry.id)
+                  ? readValue(point.y, entry.unit)
+                  : "\u00a0"}
+              </span>
+            </button>
+          )
+        })}
       </div>
       <div
         ref={frameRef}
         className="simv-plot"
         style={
-          plotHeight
+          plotHeight !== undefined
             ? { height: Math.max(180, plotHeight), flex: "0 0 auto" }
             : undefined
         }
@@ -245,7 +276,7 @@ export function SimulationChart({
           )
             return
           event.preventDefault()
-          onStep(event.key)
+          onStep(event.key, series[0]?.id)
         }}
       >
         <svg
@@ -254,9 +285,13 @@ export function SimulationChart({
           width="100%"
           height="100%"
           viewBox={`0 0 ${width} ${height}`}
-          onPointerMove={(event) => allowCursor && onHover(coordinate(event))}
+          onPointerMove={(event) =>
+            allowCursor && onHover(coordinate(event), series[0]?.id)
+          }
           onPointerLeave={() => onHover(null)}
-          onClick={(event) => allowCursor && onPlace(coordinate(event))}
+          onClick={(event) =>
+            allowCursor && onPlace(coordinate(event), series[0]?.id)
+          }
         >
           <title>{`${pane.title} versus ${pane.data.xAxis.label}`}</title>
           <defs>
@@ -274,7 +309,7 @@ export function SimulationChart({
             y={top}
             width={Math.max(1, right - left)}
             height={Math.max(1, bottom - top)}
-            fill="var(--simv-plot-bg)"
+            fill="var(--simv-bg)"
           />
           {yAxis.ticks.map((tick) => {
             const y = project(tick, yAxis, bottom, top)
@@ -355,18 +390,6 @@ export function SimulationChart({
               : ""}
           </text>
           <g clipPath={`url(#${id}-plot)`}>
-            {cursorA !== null && cursorB !== null && (
-              <rect
-                x={project(Math.min(cursorA, cursorB), xAxis, left, right)}
-                y={top}
-                width={Math.abs(
-                  project(cursorA, xAxis, left, right) -
-                    project(cursorB, xAxis, left, right),
-                )}
-                height={bottom - top}
-                fill="var(--simv-selection)"
-              />
-            )}
             {paths.map(({ id: pathId, series: entry, d, single }) =>
               single ? (
                 <circle
@@ -383,24 +406,19 @@ export function SimulationChart({
                   d={d}
                   fill="none"
                   stroke={entry.color}
-                  strokeWidth={
-                    pane.data.kind === "eye"
-                      ? 1
-                      : selectedId === entry.id
-                        ? 2
-                        : 1.6
-                  }
+                  strokeWidth={pane.data.kind === "eye" ? 1 : 1.6}
                   opacity={pane.data.kind === "eye" ? 0.22 : 1}
                   vectorEffect="non-scaling-stroke"
                 />
               ),
             )}
-            {allowCursor && cursorA !== null && cursor(cursorA, "A")}
-            {allowCursor && cursorB !== null && cursor(cursorB, "B")}
+            {allowCursor && cursorX !== null && cursor(cursorX)}
           </g>
         </svg>
         {series.length === 0 && (
-          <div className="simv-pane-empty">No visible signals in this plot</div>
+          <div className="simv-pane-empty" role="status">
+            All traces hidden
+          </div>
         )}
       </div>
     </section>

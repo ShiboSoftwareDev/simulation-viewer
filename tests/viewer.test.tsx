@@ -2,7 +2,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { AnalogSimulationViewer, SimulationViewer } from "../src"
-import { acCircuit, biasCircuit, transientCircuit } from "../demo/fixtures"
+import {
+  acCircuit,
+  allCircuits,
+  biasCircuit,
+  channelCircuit,
+  transientCircuit,
+} from "../demo/fixtures"
 import { readValue } from "../src/components/measurements"
 
 test("compact measurement labels normalize prefix boundaries and degree symbols", () => {
@@ -85,6 +91,42 @@ test("compatibility export uses the same independent viewer", () => {
       />,
     ),
     /Voltage versus Time/,
+  )
+})
+
+test("hosts can render controlled results without selectors or application chrome", () => {
+  const html = renderToStaticMarkup(
+    <SimulationViewer
+      circuitJson={allCircuits}
+      simulationExperimentId="low-pass"
+      acSweepView="phase"
+      showControls={false}
+      showGrid={false}
+      height={300}
+    />,
+  )
+  assert.match(html, /Phase versus Frequency/)
+  assert.doesNotMatch(
+    html,
+    /<select|<aside|<header|<footer|Export CSV|Display settings|Compare/,
+  )
+  assert.equal([...html.matchAll(/<svg /g)].length, 1)
+  assert.match(html, /height:300px/)
+})
+
+test("a host can select an eye without displaying result controls", () => {
+  const html = renderToStaticMarkup(
+    <SimulationViewer
+      circuitJson={channelCircuit}
+      eyeDiagramId="receiver-eye"
+      showControls={false}
+    />,
+  )
+  assert.match(html, /42 eye windows/)
+  assert.doesNotMatch(html, /<select/)
+  assert.equal(
+    [...html.matchAll(/data-series-id="receiver-recording"/g)].length,
+    42,
   )
 })
 

@@ -3,240 +3,210 @@ import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "@playwright/test"
 import { biasCircuit, transientCircuit } from "../../demo/fixtures"
 
-test("native plots share a recorded-sample cursor and support keyboard inspection", async ({
+test("the default component is only charts and trace labels", async ({
+  page,
+}) => {
+  await page.goto("/")
+  const viewer = page.locator(".simv")
+  await expect(viewer.getByRole("img")).toHaveCount(2)
+  await expect(viewer.locator("svg")).toHaveCount(2)
+  await expect(
+    viewer.locator("header, footer, aside, nav, img, select"),
+  ).toHaveCount(0)
+  await expect(viewer.getByRole("button")).toHaveCount(3)
+  const appearance = await viewer.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      border: style.borderWidth,
+      radius: style.borderRadius,
+      background: style.backgroundColor,
+    }
+  })
+  expect(appearance).toEqual({
+    border: "0px",
+    radius: "0px",
+    background: "rgb(255, 255, 255)",
+  })
+  expect(
+    await viewer
+      .locator(".simv-plot svg > rect")
+      .first()
+      .evaluate((element) => getComputedStyle(element).fill),
+  ).toBe("rgb(255, 255, 255)")
+})
+
+test("sample inspection is linked, exact, keyboard accessible and clearable", async ({
   page,
 }) => {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   await page.goto("/")
-  await expect(
-    page.getByRole("img", { name: "Voltage versus Time" }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole("img", { name: "Current versus Time" }),
-  ).toBeVisible()
-  await expect(page.locator(".simv img")).toHaveCount(0)
   const inspector = page.getByRole("group", {
     name: /^Voltage sample inspector/,
   })
   await inspector.focus()
   await page.keyboard.press("Home")
-  await expect(page.locator(".simv-measurements")).toContainText("0 V")
-  await expect(page.locator('.simv-plot [data-cursor="A"]')).toHaveCount(2)
+  await expect(
+    page.getByRole("button", { name: "Toggle VOUT", exact: true }),
+  ).toContainText("0 V")
+  await expect(page.locator('[data-cursor="sample"]')).toHaveCount(2)
   await page.keyboard.press("End")
-  await expect(page.locator(".simv-measurements")).toContainText("12 ms")
+  await expect(
+    page.getByLabel("Voltage sample coordinate", { exact: true }),
+  ).toContainText("12 ms")
   await page.keyboard.press("ArrowLeft")
-  await expect(page.locator(".simv-measurements")).toContainText("11.99 ms")
+  await expect(
+    page.getByLabel("Voltage sample coordinate", { exact: true }),
+  ).toContainText("11.99 ms")
   await page.keyboard.press("Escape")
-  await expect(page.locator('.simv-plot [data-cursor="A"]')).toHaveCount(0)
+  await expect(page.locator('[data-cursor="sample"]')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
-test("visibility, filtering, selection and isolation stay separate and scales stay stable", async ({
+test("trace toggles preserve scales and remain reachable when every trace is hidden", async ({
   page,
 }) => {
   await page.goto("/")
   const path = page.locator('path[data-series-id="output"]')
   const original = await path.getAttribute("d")
-  const reference = page.getByRole("button", {
-    name: "Show Reference · 3.3 V",
-    exact: true,
-  })
-  await reference.click()
-  await expect(reference).toHaveAttribute("aria-pressed", "false")
-  await expect(path).toHaveAttribute("d", original!)
-  await page.getByLabel("Filter signals").fill("load")
-  await expect(
-    page.getByRole("button", { name: "Inspect VOUT", exact: true }),
-  ).toHaveCount(0)
   await page
-    .getByRole("button", { name: "Inspect Load current", exact: true })
+    .getByRole("button", { name: "Toggle Reference · 3.3 V", exact: true })
     .click()
-  await expect(page.locator(".simv-signal-details")).toContainText(
-    "Load current",
-  )
-  await page.getByRole("button", { name: "Isolate", exact: true }).click()
-  await expect(path).toHaveCount(0)
-  await expect(page.locator('path[data-series-id="load"]')).toHaveCount(1)
-  await page.getByLabel("Filter signals").fill("")
-  await page.getByRole("button", { name: "Show all", exact: true }).click()
+  await expect(path).toHaveAttribute("d", original!)
+  await page.getByRole("button", { name: "Toggle VOUT", exact: true }).click()
+  await expect(page.getByRole("status")).toContainText("All traces hidden")
+  await page.getByRole("button", { name: "Toggle VOUT", exact: true }).focus()
+  await page.keyboard.press("Enter")
   await expect(path).toHaveAttribute("d", original!)
 })
 
-test("two held cursors compare exact endpoint samples and can be cleared", async ({
-  page,
-}) => {
-  await page.goto("/")
-  await page.getByRole("button", { name: "Compare", exact: true }).click()
-  const inspector = page.getByRole("group", {
-    name: /^Voltage sample inspector/,
-  })
-  await inspector.focus()
-  await page.keyboard.press("Home")
-  await page
-    .getByRole("button", { name: "Place cursor B", exact: true })
-    .click()
-  await inspector.focus()
-  await page.keyboard.press("End")
-  await expect(page.locator(".simv-measurements")).toContainText(
-    "Δ time · B − A12 ms",
-  )
-  await expect(page.locator(".simv-measurements")).toContainText(
-    "Δ VOUT3.2967 V",
-  )
-  const a = await page
-    .locator('.simv-plot [data-cursor="A"] > line')
-    .evaluateAll((lines) => lines.map((line) => line.getAttribute("x1")))
-  expect(a[0]).toBe(a[1])
-  await page.getByRole("button", { name: "Clear cursors", exact: true }).click()
-  await expect(page.locator(".simv-inspect-hint")).toBeVisible()
-})
-
-test("pointer inspection snaps to samples and a clicked sample remains held", async ({
+test("clicking holds a sample without adding a permanent inspector panel", async ({
   page,
 }) => {
   await page.goto("/")
   const chart = page.getByRole("img", { name: "Voltage versus Time" })
   const bounds = (await chart.boundingBox())!
-  await chart.click({ position: { x: bounds.width * 0.51, y: 80 } })
-  const value = await page.locator(".simv-measurements").textContent()
-  await page.mouse.move(5, 5)
-  await expect(page.locator(".simv-measurements")).toHaveText(value!)
-  await expect(page.locator(".simv-measurements")).toContainText("Held")
+  await chart.click({ position: { x: bounds.width * 0.5, y: 75 } })
+  const value = await page
+    .getByLabel("Voltage sample coordinate", { exact: true })
+    .textContent()
+  await page.mouse.move(1, 1)
+  await expect(
+    page.getByLabel("Voltage sample coordinate", { exact: true }),
+  ).toHaveText(value!)
+  await page
+    .getByRole("button", { name: "Clear voltage sample", exact: true })
+    .click()
+  await expect(
+    page.getByLabel("Voltage sample coordinate", { exact: true }),
+  ).toHaveCount(0)
 })
 
-test("wheel and drag leave the plot domain and geometry unchanged", async ({
-  page,
-}) => {
+test("wheel and drag keep geometry and scales fixed", async ({ page }) => {
   await page.goto("/")
   const chart = page.getByRole("img", { name: "Voltage versus Time" })
-  const original = await chart.getAttribute("viewBox")
-  const path = await page
+  const box = await chart.getAttribute("viewBox")
+  const original = await page
     .locator('path[data-series-id="output"]')
     .getAttribute("d")
   const bounds = (await chart.boundingBox())!
-  await page.mouse.move(bounds.x + 120, bounds.y + 90)
-  await page.mouse.wheel(0, -300)
+  await page.mouse.move(bounds.x + 120, bounds.y + 80)
+  await page.mouse.wheel(0, -200)
   await page.mouse.down()
-  await page.mouse.move(bounds.x + 220, bounds.y + 130)
+  await page.mouse.move(bounds.x + 230, bounds.y + 90)
   await page.mouse.up()
-  await expect(chart).toHaveAttribute("viewBox", original!)
+  await expect(chart).toHaveAttribute("viewBox", box!)
   await expect(page.locator('path[data-series-id="output"]')).toHaveAttribute(
     "d",
-    path!,
+    original!,
   )
-  expect(
-    await chart.evaluate((element) => getComputedStyle(element).transform),
-  ).toBe("none")
 })
 
-test("AC starts with linked magnitude/phase and can show either independently", async ({
+test("simulation and AC selectors appear only for the applicable results", async ({
   page,
 }) => {
   await page.goto("/")
+  await page.getByLabel("Example", { exact: true }).selectOption("all")
   await page.getByLabel("Simulation", { exact: true }).selectOption("low-pass")
-  await expect(
-    page.getByRole("img", { name: "Voltage versus Frequency" }),
-  ).toBeVisible()
   await expect(
     page.getByRole("img", { name: "Phase versus Frequency" }),
   ).toBeVisible()
   await page.getByRole("group", { name: /^Voltage sample inspector/ }).focus()
   await page.keyboard.press("End")
-  await expect(page.locator('.simv-plot [data-cursor="A"]')).toHaveCount(2)
   await page.getByLabel("AC view", { exact: true }).selectOption("phase")
   await expect(
     page.getByRole("img", { name: "Voltage versus Frequency" }),
   ).toHaveCount(0)
-  await expect(page.locator(".simv-measurements")).toContainText("1 MHz")
   await expect(
-    page.getByRole("img", { name: "Phase versus Frequency" }),
-  ).toBeVisible()
-})
-
-test("operating points are a measurement table with a working CSV export", async ({
-  page,
-}) => {
-  await page.goto("/")
+    page.getByLabel("Phase sample coordinate", { exact: true }),
+  ).toContainText("1 MHz")
   await page.getByLabel("Simulation", { exact: true }).selectOption("bias")
   await expect(
     page.getByRole("table", { name: "DC operating points" }),
   ).toContainText("2.5 nA")
-  await expect(page.locator(".simv-plot")).toHaveCount(0)
-  const downloading = page.waitForEvent("download")
-  await page
-    .getByRole("button", { name: "Export raw samples as CSV", exact: true })
-    .click()
-  const download = await downloading
-  const csv = await readFile((await download.path())!, "utf8")
-  expect(csv).toContain("signal,value,unit\r\n")
-  expect(csv).toContain(",3.3,V\r\n")
+  await expect(page.locator(".simv svg")).toHaveCount(0)
 })
 
-test("scope inspector shows physical values and scale metadata", async ({
+test("scope metadata stays on labels and readouts use physical units", async ({
   page,
 }) => {
   await page.goto("/")
   await page.getByLabel("Example", { exact: true }).selectOption("scope")
   await expect(
-    page.getByRole("img", { name: "Oscilloscope versus Time" }),
-  ).toBeVisible()
-  await expect(page.locator(".simv-signal-details")).toContainText("500 mV/div")
+    page.getByRole("button", { name: /Toggle CH1/ }),
+  ).toHaveAttribute("title", /500 mV\/div/)
   await page
     .getByRole("group", { name: /^Oscilloscope sample inspector/ })
     .focus()
   await page.keyboard.press("Home")
-  await expect(page.locator(".simv-measurements")).toContainText("0 V")
+  await expect(page.getByRole("button", { name: /Toggle CH1/ })).toContainText(
+    "0 V",
+  )
 })
 
-test("receiver eyes keep separate windows and have explicit raw-recording metadata", async ({
+test("eye results retain separate windows and original sample metadata", async ({
   page,
 }) => {
   await page.goto("/")
   await page.getByLabel("Example", { exact: true }).selectOption("eye")
   await page.getByLabel("Result", { exact: true }).selectOption("receiver-eye")
   await expect(
-    page.getByRole("img", { name: /Voltage versus Time within/ }),
-  ).toBeVisible()
-  await expect(
     page.locator('path[data-series-id="receiver-recording"]'),
   ).toHaveCount(42)
-  await expect(page.locator(".simv-signal-details")).toContainText(
-    "Eye windows42",
-  )
-  await expect(page.locator(".simv-signal-details")).toContainText(
-    "Samples2,001",
-  )
   await expect(
-    page.getByRole("button", { name: "Compare", exact: true }),
-  ).toHaveCount(0)
+    page.getByRole("button", { name: /Toggle DQ0/ }),
+  ).toHaveAttribute("title", /2,001 samples · 42 eye windows/)
+  await expect(page.locator(".simv [data-cursor]")).toHaveCount(0)
 })
 
-test("large recordings retain extrema, finite geometry and all samples in the CSV", async ({
+test("CSV is a host action and retains all 200,001 original samples", async ({
   page,
 }) => {
   await page.goto("/")
   await page.getByLabel("Example", { exact: true }).selectOption("large")
-  await expect(page.locator(".simv-signal-details")).toContainText("200,001")
+  await expect(
+    page.locator(".simv").getByRole("button", { name: /Export/ }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: /Toggle .*isolated extrema/ }),
+  ).toHaveAttribute("title", /200,001 samples/)
   const d = await page
     .locator('path[data-series-id="large-voltage"]')
     .getAttribute("d")
   expect(d).not.toMatch(/NaN|Infinity/)
-  expect(d!.split("L").length).toBeLessThan(4500)
+  expect(d!.split("L").length).toBeLessThan(5000)
+  await page.getByText("Demo options", { exact: true }).click()
   const downloading = page.waitForEvent("download")
-  await page
-    .getByRole("button", { name: "Export raw samples as CSV", exact: true })
-    .click()
-  const download = await downloading
-  const csv = await readFile((await download.path())!, "utf8")
+  await page.getByRole("button", { name: "Export CSV", exact: true }).click()
+  const csv = await readFile((await (await downloading).path())!, "utf8")
   expect(csv.trimEnd().split("\r\n")).toHaveLength(200002)
 })
 
 for (const width of [320, 390, 768]) {
-  test(`fits ${width}px with readable ticks and reachable controls`, async ({
+  test(`fits a ${width}px host without a separate mobile interface`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 900 })
+    await page.setViewportSize({ width, height: 800 })
     await page.goto("/")
     const chart = page.getByRole("img", { name: "Voltage versus Time" })
     await expect(chart).toBeVisible()
@@ -250,94 +220,77 @@ for (const width of [320, 390, 768]) {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width)
-    const exportButton = await page
-      .getByRole("button", { name: "Export raw samples as CSV", exact: true })
-      .boundingBox()
-    expect(exportButton!.x + exportButton!.width).toBeLessThanOrEqual(width)
     expect(
       await chart
         .locator("text")
         .first()
         .evaluate((element) => parseFloat(getComputedStyle(element).fontSize)),
     ).toBeGreaterThanOrEqual(11)
-    await page
-      .getByLabel("Simulation", { exact: true })
-      .selectOption("low-pass")
+    await page.getByLabel("Example", { exact: true }).selectOption("ac")
     await page.getByLabel("AC view", { exact: true }).selectOption("phase")
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width)
     const ticks = await page
-      .locator('.simv text[data-axis="x"]')
+      .locator('[data-axis="x"]')
       .evaluateAll((elements) =>
         elements.map((element) => {
           const box = element.getBoundingClientRect()
           return { left: box.left, right: box.right }
         }),
       )
-    for (let index = 1; index < ticks.length; index++)
-      expect(ticks[index]!.left).toBeGreaterThan(ticks[index - 1]!.right)
+    for (let i = 1; i < ticks.length; i++)
+      expect(ticks[i]!.left).toBeGreaterThan(ticks[i - 1]!.right)
   })
 }
 
-test("mobile signals trap focus, close on Escape and restore focus", async ({
+test("embedded viewers keep independent state, host sizing and theme", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/")
-  await page.getByRole("button", { name: "Signals", exact: true }).click()
-  const dialog = page.getByRole("dialog", { name: "Signals", exact: true })
-  await expect(dialog).toBeVisible()
-  await expect(page.getByLabel("Filter signals")).toBeFocused()
-  const focusable = dialog.locator("button:not([disabled]),input")
-  await focusable.last().focus()
-  await page.keyboard.press("Tab")
-  await expect(focusable.first()).toBeFocused()
-  await page.keyboard.press("Escape")
-  await expect(dialog).toHaveCount(0)
+  await page.setViewportSize({ width: 1000, height: 700 })
+  await page.goto("/?embedded")
+  const viewers = page.locator(".simv")
+  await expect(viewers).toHaveCount(2)
+  await expect(viewers.nth(1).getByRole("combobox")).toHaveCount(0)
+  await page.getByText("Demo options", { exact: true }).click()
+  await page.getByLabel("Host theme").selectOption("dark")
+  await expect(viewers.nth(0)).toHaveAttribute("data-theme", "light")
+  await expect(viewers.nth(1)).toHaveAttribute("data-theme", "dark")
+  await viewers
+    .nth(0)
+    .getByRole("button", { name: "Toggle VOUT", exact: true })
+    .click()
   await expect(
-    page.getByRole("button", { name: "Signals", exact: true }),
-  ).toBeFocused()
-})
-
-test("resizes within an embedded container and lets the signal panel be collapsed", async ({
-  page,
-}) => {
-  await page.goto("/")
-  const chart = page.getByRole("img", { name: "Voltage versus Time" })
-  const original = await chart.getAttribute("viewBox")
-  await page.getByRole("button", { name: "Signals", exact: true }).click()
-  await expect.poll(() => chart.getAttribute("viewBox")).not.toBe(original)
-  await page.locator(".simv").evaluate((element) => {
-    ;(element as HTMLElement).style.width = "480px"
+    viewers.nth(0).locator('path[data-series-id="output"]'),
+  ).toHaveCount(0)
+  await expect(viewers.nth(1).locator("path[data-series-id]")).toHaveCount(2)
+  const original = await viewers
+    .nth(1)
+    .locator(".simv-plot svg")
+    .first()
+    .getAttribute("viewBox")
+  await viewers.nth(1).evaluate((element) => {
+    ;(element as HTMLElement).style.width = "300px"
   })
-  await expect(page.locator(".simv-workspace")).toHaveAttribute(
-    "data-narrow",
-    "true",
-  )
   await expect
     .poll(() =>
-      chart.evaluate((element) =>
-        Number(element.getAttribute("viewBox")!.split(" ")[2]),
-      ),
+      viewers.nth(1).locator(".simv-plot svg").first().getAttribute("viewBox"),
     )
-    .toBeLessThan(480)
+    .not.toBe(original)
 })
 
-test("all signals can be hidden and restored without a dead end", async ({
-  page,
-}) => {
+test("hosts own appearance and can omit every selector", async ({ page }) => {
   await page.goto("/")
-  for (const button of await page.locator(".simv-visibility").all())
-    await button.click()
-  await expect(page.getByRole("status")).toContainText("All traces hidden")
-  await page
-    .getByRole("button", { name: "Show all signals", exact: true })
-    .click()
-  await expect(page.locator('path[data-series-id="output"]')).toHaveCount(1)
+  await page.getByLabel("Example", { exact: true }).selectOption("ac")
+  await page.getByText("Demo options", { exact: true }).click()
+  await page.getByLabel("Viewer selectors", { exact: true }).uncheck()
+  await expect(page.locator(".simv select")).toHaveCount(0)
+  await page.getByLabel("Host theme").selectOption("dark")
+  await expect(page.locator(".simv")).toHaveAttribute("data-theme", "dark")
+  const path = page.locator("path[data-series-id]").first()
+  const original = await path.getAttribute("d")
+  await page.getByLabel("Grid", { exact: true }).uncheck()
+  await expect(path).toHaveAttribute("d", original!)
 })
 
-test("malformed, empty and replacement documents reconcile cleanly", async ({
+test("empty, malformed and replacement documents remain distinct", async ({
   page,
 }) => {
   await page.goto("/")
@@ -349,46 +302,29 @@ test("malformed, empty and replacement documents reconcile cleanly", async ({
   for (const [name, circuit] of [
     ["startup", transientCircuit],
     ["bias", biasCircuit],
-  ] as const) {
+  ] as const)
     await upload.setInputFiles({
       name: `${name}.json`,
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(circuit)),
     })
-  }
   await expect(
     page.getByRole("table", { name: "DC operating points" }),
   ).toBeVisible()
   await expect(page.getByRole("alert")).toHaveCount(0)
 })
 
-test("display settings change theme and grid without altering samples", async ({
-  page,
-}) => {
-  await page.goto("/")
-  const path = page.locator('path[data-series-id="output"]')
-  const original = await path.getAttribute("d")
-  await page.getByLabel("Display settings", { exact: true }).click()
-  await page.getByRole("button", { name: "Dark", exact: true }).click()
-  await expect(page.locator(".simv")).toHaveAttribute("data-theme", "dark")
-  await page.getByLabel("Show grid", { exact: true }).uncheck()
-  await expect(path).toHaveAttribute("d", original!)
-  await page.keyboard.press("Escape")
-  await expect(page.locator(".simv-display")).not.toHaveAttribute("open", "")
-})
-
 for (const theme of ["light", "dark"] as const) {
-  test(`${theme} workspace meets automated WCAG AA checks`, async ({
+  test(`${theme} component passes automated WCAG AA checks`, async ({
     page,
   }) => {
     await page.goto("/")
     if (theme === "dark") {
-      await page.getByLabel("Display settings", { exact: true }).click()
-      await page.getByRole("button", { name: "Dark", exact: true }).click()
-      await page.keyboard.press("Escape")
+      await page.getByText("Demo options", { exact: true }).click()
+      await page.getByLabel("Host theme").selectOption("dark")
     }
-    await page.getByRole("button", { name: "Compare", exact: true }).click()
-    await page.waitForTimeout(200)
+    await page.getByRole("group", { name: /^Voltage sample inspector/ }).focus()
+    await page.keyboard.press("Home")
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze()

@@ -9,7 +9,7 @@ import type {
   SimulationCircuitJson,
   SimulationData,
 } from "./data/types"
-import { Workspace } from "./components/Workspace"
+import { Results } from "./components/Results"
 import { styles } from "./components/styles"
 
 export type AcSweepDisplay = AcSweepView | "both"
@@ -20,7 +20,10 @@ export interface SimulationViewerProps {
   acSweepView?: AcSweepDisplay
   onAcSweepViewChange?: (view: AcSweepDisplay) => void
   theme?: "light" | "dark"
-  onThemeChange?: (theme: "light" | "dark") => void
+  showControls?: boolean
+  showGrid?: boolean
+  eyeDiagramId?: string
+  onEyeDiagramChange?: (eyeDiagramId: string) => void
   isLoading?: boolean
   error?: string | null
   width?: number
@@ -42,12 +45,15 @@ export function SimulationViewer({
   onSimulationChange,
   acSweepView: controlledAcView,
   onAcSweepViewChange,
-  theme: controlledTheme,
-  onThemeChange,
+  theme = "light",
+  showControls = true,
+  showGrid = true,
+  eyeDiagramId,
+  onEyeDiagramChange,
   isLoading = false,
   error,
   width,
-  height = 640,
+  height = 500,
   plotHeight,
   className = "",
   containerStyle,
@@ -62,8 +68,6 @@ export function SimulationViewer({
     eyeId: string
   }>()
   const [localAcView, setLocalAcView] = useState<AcSweepDisplay>("both")
-  const [localTheme, setLocalTheme] = useState<"light" | "dark">("light")
-  const theme = controlledTheme ?? localTheme
   const acView = controlledAcView ?? localAcView
   const activeId =
     simulationExperimentId ??
@@ -72,15 +76,20 @@ export function SimulationViewer({
       : options[0]?.id)
   const active = options.find((option) => option.id === activeId)
   const eyeId =
-    selectedEye &&
+    eyeDiagramId ??
+    (selectedEye &&
     selectedEye.simulationId === activeId &&
     active?.eyes.some((eye) => eye.id === selectedEye.eyeId)
       ? selectedEye.eyeId
-      : ""
+      : "")
   const result = useMemo((): RenderResult | undefined => {
     if (!activeId || isLoading || error) return undefined
     try {
       if (!active) throw new Error(`Simulation "${activeId}" was not found`)
+      if (eyeId && !active.eyes.some((eye) => eye.id === eyeId))
+        throw new Error(
+          `Eye diagram "${eyeId}" was not found in simulation "${activeId}"`,
+        )
       const data = eyeId
         ? prepareEyeDiagramData({ circuitJson, eyeDiagramId: eyeId })
         : active.kind === "channel"
@@ -130,21 +139,18 @@ export function SimulationViewer({
             </option>
           ))}
         </select>
-      ) : (
-        <span className="simv-name" title={active.name}>
-          {active.name}
-        </span>
-      )}
+      ) : null}
       {active.eyes.length > 0 && (
         <select
           aria-label="Result"
           value={eyeId}
-          onChange={(event) =>
+          onChange={(event) => {
             setSelectedEye({
               simulationId: active.id,
               eyeId: event.target.value,
             })
-          }
+            onEyeDiagramChange?.(event.target.value)
+          }}
         >
           <option value="">Waveforms</option>
           {active.eyes.map((eye) => (
@@ -213,26 +219,19 @@ export function SimulationViewer({
       aria-busy={isLoading}
     >
       <style>{styles}</style>
-      {message ? (
-        <>
-          {active && (
-            <div className="simv-toolbar">
-              <div className="simv-selectors">{selectors}</div>
-            </div>
-          )}
-          {message}
-        </>
-      ) : (
-        <Workspace
+      {showControls &&
+        active &&
+        (options.length > 1 ||
+          active.eyes.length > 0 ||
+          data?.kind === "ac-sweep") && (
+          <div className="simv-selectors">{selectors}</div>
+        )}
+      {message ?? (
+        <Results
           key={`${activeId}:${eyeId}`}
           models={result!.models!}
-          selectors={selectors}
           plotHeight={plotHeight}
-          theme={theme}
-          onThemeChange={(value) => {
-            setLocalTheme(value)
-            onThemeChange?.(value)
-          }}
+          showGrid={showGrid}
         />
       )}
     </div>
@@ -250,9 +249,6 @@ function Message({
 }): React.JSX.Element {
   return (
     <div className="simv-message" role={error ? "alert" : "status"}>
-      <span className="simv-message-mark" aria-hidden="true">
-        {error ? "!" : "∿"}
-      </span>
       <strong>{title}</strong>
       <p>{children}</p>
     </div>
