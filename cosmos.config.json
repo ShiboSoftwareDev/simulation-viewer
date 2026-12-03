@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json.schemastore.org/cosmos-config",
+  "plugins": ["react-cosmos-plugin-vite"],
+  "fixturesDir": "examples",
+  "fixtureFileSuffix": "fixture",
+  "lazy": true,
+  "port": 5000,
+  "hostname": "0.0.0.0",
+  "ignore": ["**/cosmos-export/**", "**/data/**"],
+  "vite": { "configPath": "vite.config.ts" }
+}
