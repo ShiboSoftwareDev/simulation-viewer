@@ -17,12 +17,12 @@ import { findNearestSample } from "../src/components/SimulationChart"
 import {
   acCircuit,
   biasCircuit,
-  channelCircuit,
-  createLargeCircuit,
-  dcSweepCircuit,
-  scopeCircuit,
   transientCircuit,
-} from "../demo/fixtures"
+} from "../fixtures/circuit-to-svg"
+import { createLargeCircuit } from "../fixtures/circuit-to-svg/large-recording"
+import { mixedScopeCircuit as scopeCircuit } from "../fixtures/circuit-to-svg/transient"
+import { dcVoltageSweepCircuitJson as dcSweepCircuit } from "../fixtures/circuit-to-svg/non-transient"
+import { channelCircuit } from "./fixtures/channel-eye"
 import {
   acDecadeSweepCircuitJson,
   acLinearSweepCircuitJson,
@@ -34,20 +34,25 @@ import {
   parameterDcSweepCircuitJson,
   parameterOperatingPointCircuitJson,
   parameterTransientCircuitJson,
-} from "./fixtures/non-transient-simulation-results"
+} from "../fixtures/circuit-to-svg/non-transient"
+
+const transientVoltageGraph = transientCircuit.find(
+  (record): record is SimulationTransientVoltageGraph =>
+    record.type === "simulation_transient_voltage_graph",
+)!
 
 test("reads adaptive transient timestamps and keeps voltage/current in physical units", () => {
   const circuit: CircuitJson = [
     transientCircuit[0]!,
     {
-      ...(transientCircuit[1] as SimulationTransientVoltageGraph),
+      ...transientVoltageGraph,
       timestamps_ms: [0, 0.3, 2],
       voltage_levels: [0, 1, 3.3],
     },
   ]
   const result = prepareSimulationData({
     circuitJson: circuit,
-    simulationExperimentId: "startup",
+    simulationExperimentId: "exp-mixed-test",
   })
   assert.deepEqual(result.series[0]!.points, [
     { x: 0, y: 0 },
@@ -58,9 +63,9 @@ test("reads adaptive transient timestamps and keeps voltage/current in physical 
   assert.deepEqual(
     prepareSimulationData({
       circuitJson: transientCircuit,
-      simulationExperimentId: "startup",
+      simulationExperimentId: "exp-mixed-test",
     }).series.map((series) => series.unit),
-    ["V", "V", "A"],
+    ["V", "A"],
   )
 })
 
@@ -136,7 +141,7 @@ test("zero-Hz log samples produce a visible warning without changing the recordi
   )
   const result = prepareSimulationData({
     circuitJson: circuit,
-    simulationExperimentId: "low-pass",
+    simulationExperimentId: "simulation_experiment_ac_decade_sweep",
   })
   assert.equal(result.series[0]!.points.length, 2)
   assert.match(result.warnings[0]!, /1 non-positive/)
@@ -150,12 +155,12 @@ test("zero-Hz log samples produce a visible warning without changing the recordi
 test("operating-point records do not suppress transient waveforms in a mixed experiment", () => {
   const bias = biasCircuit
     .filter((entry) => entry.type !== "simulation_experiment")
-    .map((entry) => ({ ...entry, simulation_experiment_id: "startup" }))
+    .map((entry) => ({ ...entry, simulation_experiment_id: "exp-mixed-test" }))
   const result = prepareSimulationData({
     circuitJson: [...transientCircuit, ...bias],
-    simulationExperimentId: "startup",
+    simulationExperimentId: "exp-mixed-test",
   })
-  assert.equal(result.series.length, 3)
+  assert.equal(result.series.length, 2)
   assert.equal(result.operatingPoints.length, 2)
   assert.equal(result.kind, "transient")
 })
@@ -163,21 +168,21 @@ test("operating-point records do not suppress transient waveforms in a mixed exp
 test("scope divisions transform display values while keeping raw measurements", () => {
   const data = prepareSimulationData({
     circuitJson: scopeCircuit,
-    simulationExperimentId: "startup",
+    simulationExperimentId: "exp-mixed-display-test",
   })
   const output = data.series[0]!
-  const load = data.series[2]!
-  assert.equal(output.label, "CH1 · Output")
-  assert.equal(getDisplayY({ x: 0, y: 2.15 }, output), 1)
-  assert.equal(getDisplayY({ x: 0, y: 0.0125 }, load), -3)
-  assert.equal(output.points[0]!.y, 0)
+  const load = data.series[1]!
+  assert.equal(output.label, "Vo")
+  assert.ok(Math.abs(getDisplayY({ x: 0, y: 3.27 }, output) - 3) < 1e-10)
+  assert.equal(getDisplayY({ x: 0, y: 0.01 }, load), -1)
+  assert.equal(output.points[0]!.y, 3.23)
 })
 
 test("probe names and colors resolve without importing a renderer", () => {
   const circuit: CircuitJson = [
     transientCircuit[0]!,
     {
-      ...(transientCircuit[1] as SimulationTransientVoltageGraph),
+      ...transientVoltageGraph,
       simulation_voltage_probe_id: "probe",
       color: undefined,
     },
@@ -191,7 +196,7 @@ test("probe names and colors resolve without importing a renderer", () => {
   ]
   const data = prepareSimulationData({
     circuitJson: circuit,
-    simulationExperimentId: "startup",
+    simulationExperimentId: "exp-mixed-test",
   })
   assert.equal(data.series[0]!.label, "V(Output rail)")
   assert.equal(data.series[0]!.color, "#123456")
@@ -200,7 +205,7 @@ test("probe names and colors resolve without importing a renderer", () => {
 test("200,001 samples render without argument spreading and retain isolated extrema", () => {
   const result = prepareSimulationData({
     circuitJson: createLargeCircuit(),
-    simulationExperimentId: "large",
+    simulationExperimentId: "saved_waveform",
   })
   const points = result.series[0]!.points
   assert.equal(points.length, 200_001)
@@ -236,7 +241,7 @@ test("descending DC sweeps retain order and cursor lookup finds nearest raw samp
   )
   const points = prepareSimulationData({
     circuitJson: circuit,
-    simulationExperimentId: "dc",
+    simulationExperimentId: "simulation_experiment_dc_voltage_sweep",
   }).series[0]!.points
   assert.deepEqual(
     points.map((point) => point.x),
@@ -250,7 +255,7 @@ test("empty data, missing simulations and malformed samples remain distinguishab
   assert.equal(
     prepareSimulationData({
       circuitJson: [transientCircuit[0]!],
-      simulationExperimentId: "startup",
+      simulationExperimentId: "exp-mixed-test",
     }).series.length,
     0,
   )
@@ -270,12 +275,12 @@ test("empty data, missing simulations and malformed samples remain distinguishab
   ]) {
     const circuit: CircuitJson = [
       transientCircuit[0]!,
-      { ...(transientCircuit[1] as SimulationTransientVoltageGraph), ...patch },
+      { ...transientVoltageGraph, ...patch },
     ]
     assert.throws(() =>
       prepareSimulationData({
         circuitJson: circuit,
-        simulationExperimentId: "startup",
+        simulationExperimentId: "exp-mixed-test",
       }),
     )
   }
@@ -295,7 +300,7 @@ test("nonfinite complex inputs are rejected even when atan2 would produce a fini
     () =>
       prepareSimulationData({
         circuitJson: circuit,
-        simulationExperimentId: "low-pass",
+        simulationExperimentId: "simulation_experiment_ac_decade_sweep",
         acSweepView: "phase",
       }),
     /non-finite complex/,

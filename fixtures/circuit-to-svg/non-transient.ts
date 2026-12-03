@@ -1,4 +1,4 @@
-// Adapted from tscircuit/circuit-to-svg tests/fixtures/non-transient-simulation-results.ts.
+// Adapted from tscircuit/circuit-to-svg at 8c0c6c67833fcb74fab0f2fc0626b87a59f4fd4b.
 // ISC license; see THIRD_PARTY_NOTICES.md.
 import type {
   SimulationExperiment,

@@ -12,14 +12,11 @@ import {
 } from "../src"
 import {
   acCircuit,
-  allCircuits,
-  biasCircuit,
-  channelCircuit,
-  createLargeCircuit,
-  dcSweepCircuit,
-  scopeCircuit,
+  multipleSimulations,
   transientCircuit,
-} from "./fixtures"
+  upstreamFixtures,
+  upstreamRevision,
+} from "../fixtures/circuit-to-svg"
 import "./style.css"
 
 function App(): React.JSX.Element {
@@ -32,37 +29,22 @@ function App(): React.JSX.Element {
   const [simulationId, setSimulationId] = useState<string>()
   const [eyeId, setEyeId] = useState("")
   const [acView, setAcView] = useState<AcSweepDisplay>("both")
-  const [large] = useState(createLargeCircuit)
-  const circuit = useMemo(
-    () =>
-      fixture === "large"
-        ? large
-        : fixture === "scope"
-          ? scopeCircuit
-          : fixture === "eye"
-            ? channelCircuit
-            : fixture === "ac"
-              ? acCircuit
-              : fixture === "bias"
-                ? biasCircuit
-                : fixture === "dc"
-                  ? dcSweepCircuit
-                  : fixture === "empty"
-                    ? []
-                    : fixture === "uploaded"
-                      ? (uploaded ?? [])
-                      : fixture === "all"
-                        ? allCircuits
-                        : fixture === "error"
-                          ? transientCircuit.map((element) =>
-                              element.type ===
-                              "simulation_transient_voltage_graph"
-                                ? { ...element, timestamps_ms: [0] }
-                                : element,
-                            )
-                          : transientCircuit,
-    [fixture, large, uploaded],
-  )
+  const selectedFixture = upstreamFixtures.find((entry) => entry.id === fixture)
+  const circuit = useMemo(() => {
+    if (fixture === "uploaded") return uploaded ?? []
+    if (fixture === "empty") return []
+    if (fixture === "all") return multipleSimulations
+    if (fixture === "error")
+      return transientCircuit.map((element) =>
+        element.type === "simulation_transient_voltage_graph"
+          ? { ...element, timestamps_ms: [0] }
+          : element,
+      )
+    return (
+      upstreamFixtures.find((entry) => entry.id === fixture)?.load() ??
+      transientCircuit
+    )
+  }, [fixture, uploaded])
   const options = useMemo(() => getSimulationOptions(circuit), [circuit])
   const active =
     options.find((option) => option.id === simulationId) ?? options[0]
@@ -118,16 +100,18 @@ function App(): React.JSX.Element {
               setEyeId("")
             }}
           >
-            <option value="transient">Transient</option>
-            <option value="ac">AC sweep</option>
-            <option value="dc">DC sweep</option>
-            <option value="bias">DC operating point</option>
-            <option value="scope">Oscilloscope</option>
-            <option value="eye">Channel & eye</option>
-            <option value="large">200,001 samples</option>
-            <option value="all">Multiple simulations</option>
-            <option value="empty">Empty</option>
-            <option value="error">Invalid recording</option>
+            <optgroup label="circuit-to-svg examples">
+              {upstreamFixtures.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Viewer states">
+              <option value="all">Multiple simulations</option>
+              <option value="empty">Empty</option>
+              <option value="error">Invalid recording</option>
+            </optgroup>
             {uploaded && <option value="uploaded">Local file</option>}
           </select>
         </label>
@@ -247,7 +231,18 @@ function App(): React.JSX.Element {
         </div>
       )}
       <p className="demo-note">
-        Synthetic examples. JSON files are read locally.
+        {selectedFixture ? (
+          <a
+            href={`https://github.com/tscircuit/circuit-to-svg/blob/${upstreamRevision}/${selectedFixture.source}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Source: circuit-to-svg
+          </a>
+        ) : (
+          "Viewer state example"
+        )}{" "}
+        · JSON files are read locally.
       </p>
     </main>
   )

@@ -1,0 +1,619 @@
+// Adapted from tscircuit/circuit-to-svg at 8c0c6c67833fcb74fab0f2fc0626b87a59f4fd4b.
+// ISC license; see THIRD_PARTY_NOTICES.md and fixtures/README.md.
+import type {
+  CircuitJson,
+  AnyCircuitElement as CircuitJsonWithSimulation,
+} from "circuit-json"
+
+// tests/sim/simulation-graph.test.ts: circuitJson
+export const voltageTransientCircuit: CircuitJson = (() => {
+  const simulationExperimentId = "exp-1"
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: simulationExperimentId,
+      name: "Transient Voltage Sweep",
+      experiment_type: "spice_transient_analysis",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-1",
+      simulation_experiment_id: simulationExperimentId,
+      source_component_id: "vp-1",
+      subcircuit_connectivity_map_key: "net-1",
+      start_time_ms: 0,
+      end_time_ms: 10,
+      time_per_step: 2,
+      timestamps_ms: [0, 2, 4, 6, 8, 10],
+      voltage_levels: [0, 1.5, 3, 2, 1, 0.5],
+      name: "V(out)",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-2",
+      simulation_experiment_id: simulationExperimentId,
+      source_component_id: "vp-2",
+      start_time_ms: 0,
+      end_time_ms: 10,
+      time_per_step: 1,
+      voltage_levels: [
+        0, -0.5, 0.25, 1.25, 0.5, -0.25, 0.75, 1.1, 0.9, 0.5, 0.2,
+      ],
+      name: "V(in)",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-3",
+      simulation_experiment_id: simulationExperimentId,
+      start_time_ms: 0,
+      end_time_ms: 10,
+      time_per_step: 5,
+      voltage_levels: [3, 3, 3],
+      name: "V(ref)",
+    },
+  ]
+})()
+
+// tests/sim/simulation-graph.test.ts: circuitWithMixedGraphs
+export const mixedTransientCircuit: CircuitJson = (() => {
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "exp-mixed-test",
+      name: "Transient Voltage and Current Sweep",
+      experiment_type: "spice_transient_analysis",
+    },
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "simulation_voltage_probe_vout",
+      source_component_id: "voltage-probe-1",
+      name: "VOUT",
+      color: "#315cff",
+    },
+    {
+      type: "simulation_current_probe",
+      simulation_current_probe_id: "simulation_current_probe_load",
+      source_component_id: "ammeter-1",
+      name: "LOAD_CURRENT",
+      color: "#b00020",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "voltage-graph-vout",
+      simulation_experiment_id: "exp-mixed-test",
+      source_component_id: "voltage-probe-1",
+      start_time_ms: 0,
+      end_time_ms: 4,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3, 4],
+      voltage_levels: [0, 1.8, 3.3, 3.1, 3.3],
+      name: "V(out)",
+    },
+    {
+      type: "simulation_transient_current_graph",
+      simulation_transient_current_graph_id: "current-graph-load",
+      simulation_experiment_id: "exp-mixed-test",
+      source_component_id: "ammeter-1",
+      start_time_ms: 0,
+      end_time_ms: 4,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3, 4],
+      current_levels: [0, 0.012, 0.018, 0.011, 0.016],
+      name: "I(load)",
+    },
+  ]
+})()
+
+// tests/sim/simulation-graph.test.ts: circuitWithProbe
+export const probeNamesCircuit: CircuitJson = (() => {
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "exp-probe-test",
+      name: "Test with Voltage Probe",
+      experiment_type: "spice_transient_analysis",
+    },
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "simulation_voltage_probe_0",
+      source_component_id: "probe-1",
+      name: "V_PROBE_1",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-1",
+      simulation_experiment_id: "exp-probe-test",
+      source_component_id: "probe-1",
+      start_time_ms: 0,
+      end_time_ms: 5,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3, 4, 5],
+      voltage_levels: [0, 1.2, 2, 2.3, 1.8, 0.5],
+      name: "V(graph_label_should_be_overridden_by_probe_name)",
+      // Both graph and probe have names; should prefer probe name
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-2",
+      simulation_experiment_id: "exp-probe-test",
+      source_component_id: "probe-does-not-exist",
+      start_time_ms: 0,
+      end_time_ms: 5,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3, 4, 5],
+      voltage_levels: [3, 2.8, 2, 1.3, 0.8, 0.2],
+      name: "V(signal_2)", // name property should take precedence
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-3",
+      simulation_experiment_id: "exp-probe-test",
+      source_component_id: "probe-2",
+      start_time_ms: 0,
+      end_time_ms: 5,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3, 4, 5],
+      voltage_levels: [1, 1, 1, 1, 1, 1],
+    },
+  ]
+})()
+
+// tests/sim/simulation-graph.test.ts: circuitWithProbeDisplay
+export const scopeCircuit: CircuitJson = (() => {
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "exp-probe-display-test",
+      name: "Scope-style Probe Display",
+      experiment_type: "spice_transient_analysis",
+    },
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "simulation_voltage_probe_vout",
+      name: "VOUT_PROBE",
+    },
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "simulation_voltage_probe_l1",
+      name: "L1_PROBE",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-vout",
+      simulation_experiment_id: "exp-probe-display-test",
+      source_probe_id: "simulation_voltage_probe_vout",
+      source_probe_name: "VOUT_PROBE",
+      start_time_ms: 0,
+      end_time_ms: 2,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2],
+      voltage_levels: [3.25, 3.3, 3.35],
+      name: "N5",
+    } as CircuitJsonWithSimulation,
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-l1",
+      simulation_experiment_id: "exp-probe-display-test",
+      source_probe_id: "simulation_voltage_probe_l1",
+      source_probe_name: "L1_PROBE",
+      start_time_ms: 0,
+      end_time_ms: 2,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2],
+      voltage_levels: [0, 5, 10],
+      name: "N7",
+    } as CircuitJsonWithSimulation,
+    {
+      type: "simulation_oscilloscope_trace",
+      simulation_oscilloscope_trace_id: "scope-trace-vout",
+      simulation_transient_voltage_graph_id: "graph-vout",
+      display_name: "VO",
+      color: "#315cff",
+      display_center_value: 3.3,
+      display_center_offset_divs: 3,
+      volts_per_div: 0.05,
+    },
+    {
+      type: "simulation_oscilloscope_trace",
+      simulation_oscilloscope_trace_id: "scope-trace-l1",
+      simulation_transient_voltage_graph_id: "graph-l1",
+      display_name: "L1",
+      color: "#ff8c00",
+      display_center_value: 0,
+      display_center_offset_divs: 1,
+      volts_per_div: 5,
+    },
+  ]
+})()
+
+// tests/sim/simulation-graph.test.ts: circuitWithMixedDisplayGraphs
+export const mixedScopeCircuit: CircuitJson = (() => {
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "exp-mixed-display-test",
+      name: "Mixed Scope Display",
+      experiment_type: "spice_transient_analysis",
+    },
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "simulation_voltage_probe_vout",
+      source_component_id: "voltage-probe-1",
+      name: "VOUT",
+    },
+    {
+      type: "simulation_current_probe",
+      simulation_current_probe_id: "simulation_current_probe_load",
+      source_component_id: "ammeter-1",
+      name: "LOAD_CURRENT",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "voltage-graph-vout",
+      simulation_experiment_id: "exp-mixed-display-test",
+      source_component_id: "voltage-probe-1",
+      start_time_ms: 0,
+      end_time_ms: 2,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2],
+      voltage_levels: [3.23, 3.25, 3.27],
+    },
+    {
+      type: "simulation_transient_current_graph",
+      simulation_transient_current_graph_id: "current-graph-load",
+      simulation_experiment_id: "exp-mixed-display-test",
+      source_component_id: "ammeter-1",
+      start_time_ms: 0,
+      end_time_ms: 2,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2],
+      current_levels: [0.005, 0.01, 0.015],
+    },
+    {
+      type: "simulation_oscilloscope_trace",
+      simulation_oscilloscope_trace_id: "scope-trace-vout",
+      simulation_voltage_probe_id: "simulation_voltage_probe_vout",
+      display_name: "Vo",
+      display_center_value: 3.25,
+      display_center_offset_divs: 2,
+      volts_per_div: 0.02,
+    },
+    {
+      type: "simulation_oscilloscope_trace",
+      simulation_oscilloscope_trace_id: "scope-trace-load",
+      simulation_current_probe_id: "simulation_current_probe_load",
+      display_name: "IL",
+      display_center_value: 0.01,
+      display_center_offset_divs: -1,
+      amps_per_div: 0.005,
+    },
+  ]
+})()
+
+function createScopeDisplayCircuit(
+  channelCount: number,
+  experimentId: string,
+  options: { includeCurrentChannel?: boolean } = {},
+): CircuitJsonWithSimulation[] {
+  const circuit: CircuitJsonWithSimulation[] = [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: experimentId,
+      name: `${channelCount} Channel Scope Display`,
+      experiment_type: "spice_transient_analysis",
+    },
+  ]
+
+  for (let index = 0; index < channelCount; index++) {
+    const channelNumber = index + 1
+    const isCurrentChannel =
+      Boolean(options.includeCurrentChannel) && channelNumber === channelCount
+    const color =
+      ["#315cff", "#ff8c00", "#00c88a", "#ff42e6", "#7c4dff"][index] ??
+      "#315cff"
+
+    if (isCurrentChannel) {
+      const probeId = `simulation_current_probe_ch${channelNumber}`
+      const graphId = `graph-ch${channelNumber}`
+      circuit.push(
+        {
+          type: "simulation_current_probe",
+          simulation_current_probe_id: probeId,
+          name: `CHANNEL_${channelNumber}`,
+        },
+        {
+          type: "simulation_transient_current_graph",
+          simulation_transient_current_graph_id: graphId,
+          simulation_experiment_id: experimentId,
+          source_probe_id: probeId,
+          source_probe_name: `CHANNEL_${channelNumber}`,
+          start_time_ms: 0,
+          end_time_ms: 2,
+          time_per_step: 1,
+          timestamps_ms: [0, 1, 2],
+          current_levels: [
+            channelNumber / 1000 - 0.0001,
+            channelNumber / 1000,
+            channelNumber / 1000 + 0.0001,
+          ],
+        } as unknown as CircuitJsonWithSimulation,
+        {
+          type: "simulation_oscilloscope_trace",
+          simulation_oscilloscope_trace_id: `scope-trace-ch${channelNumber}`,
+          simulation_transient_current_graph_id: graphId,
+          display_name: `CH${channelNumber}_SIG`,
+          color,
+          display_center_value: channelNumber / 1000,
+          display_center_offset_divs: channelNumber - 3,
+          amps_per_div: channelNumber / 1000,
+        },
+      )
+      continue
+    }
+
+    const probeId = `simulation_voltage_probe_ch${channelNumber}`
+    const graphId = `graph-ch${channelNumber}`
+    circuit.push(
+      {
+        type: "simulation_voltage_probe",
+        simulation_voltage_probe_id: probeId,
+        name: `CHANNEL_${channelNumber}`,
+      },
+      {
+        type: "simulation_transient_voltage_graph",
+        simulation_transient_voltage_graph_id: graphId,
+        simulation_experiment_id: experimentId,
+        source_probe_id: probeId,
+        source_probe_name: `CHANNEL_${channelNumber}`,
+        start_time_ms: 0,
+        end_time_ms: 2,
+        time_per_step: 1,
+        timestamps_ms: [0, 1, 2],
+        voltage_levels: [
+          channelNumber - 0.1,
+          channelNumber,
+          channelNumber + 0.1,
+        ],
+      } as unknown as CircuitJsonWithSimulation,
+      {
+        type: "simulation_oscilloscope_trace",
+        simulation_oscilloscope_trace_id: `scope-trace-ch${channelNumber}`,
+        simulation_transient_voltage_graph_id: graphId,
+        display_name: `CH${channelNumber}_SIG`,
+        color,
+        display_center_value: channelNumber,
+        display_center_offset_divs: channelNumber - 3,
+        volts_per_div: channelNumber === 1 ? 0.05 : channelNumber,
+      },
+    )
+  }
+
+  return circuit
+}
+export const fourChannelScopeCircuit = createScopeDisplayCircuit(
+  4,
+  "exp-four-channel-display",
+)
+export const fiveChannelScopeCircuit = createScopeDisplayCircuit(
+  5,
+  "exp-five-channel-display",
+  { includeCurrentChannel: true },
+)
+
+// tests/sim/simulation-graph-long-legend-names.test.ts
+export const longLabelsCircuit: CircuitJson = (() => {
+  const simulationExperimentId = "exp-long-names"
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: simulationExperimentId,
+      name: "Test Very Long Legend Names Layout",
+      experiment_type: "spice_transient_analysis",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-1",
+      simulation_experiment_id: simulationExperimentId,
+      source_component_id: "vp-1",
+      start_time_ms: 0,
+      end_time_ms: 10,
+      time_per_step: 2,
+      timestamps_ms: [0, 2, 4, 6, 8, 10],
+      voltage_levels: [0, 1.5, 3, 2, 1, 0.5],
+      name: "V(very_long_signal_name_output_voltage_regulator_feedback_pin)",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-2",
+      simulation_experiment_id: simulationExperimentId,
+      source_component_id: "vp-2",
+      start_time_ms: 0,
+      end_time_ms: 10,
+      time_per_step: 1,
+      voltage_levels: [
+        0, -0.5, 0.25, 1.25, 0.5, -0.25, 0.75, 1.1, 0.9, 0.5, 0.2,
+      ],
+      name: "V(extremely_long_input_signal_name_with_many_descriptive_words_for_testing)",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-3",
+      simulation_experiment_id: simulationExperimentId,
+      start_time_ms: 0,
+      end_time_ms: 10,
+      time_per_step: 5,
+      voltage_levels: [3, 3, 3],
+      name: "V(another_super_long_reference_voltage_name_for_comprehensive_testing_layout)",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-4",
+      simulation_experiment_id: simulationExperimentId,
+      start_time_ms: 0,
+      end_time_ms: 10,
+      time_per_step: 2,
+      voltage_levels: [1, 1.2, 1.4, 1.3, 1.1, 0.9],
+      name: "V(yet_another_incredibly_long_signal_name_with_underscores_and_descriptive_text)",
+    },
+  ]
+})()
+
+// tests/sim/simulation-graph-dac-legend-width.test.ts
+export const dacCircuit: CircuitJson = (() => {
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "dac",
+      name: "DAC8560 analog output and low-pass filter",
+      experiment_type: "spice_transient_analysis",
+    },
+    ...["DAC output (behavioral)", "After 1k / 100nF filter"].map(
+      (name, index): CircuitJsonWithSimulation => ({
+        type: "simulation_transient_voltage_graph",
+        simulation_transient_voltage_graph_id: `dac_${index}`,
+        simulation_experiment_id: "dac",
+        name,
+        start_time_ms: 0,
+        end_time_ms: 4,
+        time_per_step: 1,
+        voltage_levels: index === 0 ? [0, 2, 1, 2, 1] : [0, 1, 1.5, 1.5, 1.5],
+      }),
+    ),
+  ]
+})()
+
+// tests/sim/simulation-graph-overlapping-lines.test.ts
+export const overlappingCircuit: CircuitJson = (() => {
+  const experimentId = "exp-overlap"
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: experimentId,
+      name: "Overlapping Lines",
+      experiment_type: "spice_transient_analysis",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-a",
+      simulation_experiment_id: experimentId,
+      source_component_id: "probe-a",
+      start_time_ms: 0,
+      end_time_ms: 3,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3],
+      voltage_levels: [1, 1, 2, 2],
+      name: "V(a)",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-b",
+      simulation_experiment_id: experimentId,
+      source_component_id: "probe-b",
+      start_time_ms: 0,
+      end_time_ms: 3,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3],
+      voltage_levels: [1, 1, 1, 1],
+      name: "V(b)",
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-c",
+      simulation_experiment_id: experimentId,
+      source_component_id: "probe-c",
+      start_time_ms: 0,
+      end_time_ms: 3,
+      time_per_step: 1,
+      timestamps_ms: [0, 1, 2, 3],
+      voltage_levels: [1, 1, 0, 0],
+      name: "V(c)",
+    },
+  ]
+})()
+
+// tests/sim/simulation-graph-start-time.test.ts
+export const nonzeroStartCircuit: CircuitJson = (() => {
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: "exp_start_time",
+      name: "Start Time Repro",
+      experiment_type: "spice_transient_analysis",
+      start_time_ms: 0.69758,
+      end_time_ms: 0.71556,
+      time_per_step: 0.000005,
+    },
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph_vout",
+      simulation_experiment_id: "exp_start_time",
+      name: "VOUT",
+      start_time_ms: 0.69758,
+      end_time_ms: 0.71556,
+      time_per_step: 0.000005,
+      timestamps_ms: [0.69758, 0.702075, 0.70657, 0.711065, 0.71556],
+      voltage_levels: [4.2, 4.2, 4.2, 4.2, 4.2],
+    },
+  ]
+})()
+
+// tests/sim/simulation-graph-colors.test.ts
+export const colorsCircuit: CircuitJson = (() => {
+  const simulationExperimentId = "exp-colors-test"
+  return [
+    {
+      type: "simulation_experiment",
+      simulation_experiment_id: simulationExperimentId,
+      name: "Test Graph and Probe Colors",
+      experiment_type: "spice_transient_analysis",
+    },
+    // Probe with a specific color
+    {
+      type: "simulation_voltage_probe",
+      simulation_voltage_probe_id: "sim_probe_1",
+      source_component_id: "probe-1",
+      name: "PROBE_BLUE",
+      color: "blue",
+    },
+    // Graph 1: should inherit color from probe-1
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-1",
+      simulation_experiment_id: simulationExperimentId,
+      source_component_id: "probe-1",
+      timestamps_ms: [0, 1],
+      voltage_levels: [0, 1],
+      name: "V(should be blue)",
+      start_time_ms: 0,
+      end_time_ms: 1,
+      time_per_step: 2,
+    },
+    // Graph 2: has its own color property
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-2",
+      simulation_experiment_id: simulationExperimentId,
+      source_component_id: "probe-2",
+      timestamps_ms: [0, 1],
+      voltage_levels: [1, 2],
+      name: "V(should be green)",
+      color: "green",
+      start_time_ms: 0,
+      end_time_ms: 1,
+      time_per_step: 2,
+    },
+    // Graph 3: no color, should get from palette
+    {
+      type: "simulation_transient_voltage_graph",
+      simulation_transient_voltage_graph_id: "graph-3",
+      simulation_experiment_id: simulationExperimentId,
+      source_component_id: "probe-3",
+      timestamps_ms: [0, 1],
+      voltage_levels: [2, 3],
+      name: "V(should be from palette)",
+      start_time_ms: 0,
+      end_time_ms: 1,
+      time_per_step: 2,
+    },
+  ]
+})()

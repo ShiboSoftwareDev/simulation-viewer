@@ -1,10 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {
-  createLargeCircuit,
-  scopeCircuit,
-  channelCircuit,
-} from "../demo/fixtures"
+import { createLargeCircuit } from "../fixtures/circuit-to-svg/large-recording"
+import { scopeCircuit } from "../fixtures/circuit-to-svg/transient"
+import { channelCircuit } from "./fixtures/channel-eye"
 import {
   prepareSimulationData,
   prepareEyeDiagramData,
@@ -14,7 +12,7 @@ import {
 test("CSV preserves every original sample and its full numeric precision", () => {
   const data = prepareSimulationData({
     circuitJson: createLargeCircuit(),
-    simulationExperimentId: "large",
+    simulationExperimentId: "saved_waveform",
   })
   const csv = toSimulationCsv(data)
   const lines = csv.trimEnd().split("\r\n")
@@ -29,12 +27,12 @@ test("CSV preserves every original sample and its full numeric precision", () =>
 test("CSV quotes labels and exports physical units instead of scope divisions", () => {
   const data = prepareSimulationData({
     circuitJson: scopeCircuit,
-    simulationExperimentId: "startup",
+    simulationExperimentId: "exp-probe-display-test",
   })
   data.series = [data.series[0]!]
   data.series[0]!.label = 'CH1, "output"'
   const csv = toSimulationCsv(data)
-  assert.match(csv, /"CH1, ""output""",0,ms,0,V/)
+  assert.match(csv, /"CH1, ""output""",0,ms,3.25,V/)
   assert.doesNotMatch(csv, /,div/)
 })
 

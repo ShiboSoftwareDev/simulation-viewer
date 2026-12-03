@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { AnalogSimulationViewer, SimulationViewer } from "../src"
 import {
   acCircuit,
-  allCircuits,
+  multipleSimulations as allCircuits,
   biasCircuit,
-  channelCircuit,
   transientCircuit,
-} from "../demo/fixtures"
+} from "../fixtures/circuit-to-svg"
+import { channelCircuit } from "./fixtures/channel-eye"
 import { readValue } from "../src/components/measurements"
 
 test("compact measurement labels normalize prefix boundaries and degree symbols", () => {
@@ -59,7 +59,7 @@ test("DC operating points render as a measurement table", () => {
   )
   assert.match(html, /DC operating points/)
   assert.match(html, /3.3 V/)
-  assert.match(html, /2.5 nA/)
+  assert.match(html, /1.2 A/)
   assert.doesNotMatch(html, /class="simv-plot"/)
 })
 
@@ -98,7 +98,7 @@ test("hosts can render controlled results without selectors or application chrom
   const html = renderToStaticMarkup(
     <SimulationViewer
       circuitJson={allCircuits}
-      simulationExperimentId="low-pass"
+      simulationExperimentId="simulation_experiment_ac_decade_sweep"
       acSweepView="phase"
       showControls={false}
       showGrid={false}

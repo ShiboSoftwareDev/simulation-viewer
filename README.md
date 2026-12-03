@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Open the development server on port 3000. The demo includes transient, DC, AC, oscilloscope, channel/eye, large-recording, empty, and error examples. Open a saved Circuit JSON file with the file picker; it is processed locally without an upload service. Demo waveforms are explicitly synthetic.
+Open the development server on port 3000. The demo uses 23 [circuit-to-svg examples](fixtures/README.md): transient voltage/current, scope displays, AC/DC and parameter sweeps, DAC output, long labels, overlapping traces, exact start times, and the 200,001-sample recording. Each example links to its pinned upstream source. Empty and malformed states are separate. Open saved Circuit JSON with the file picker; it is processed locally without an upload service. Channel/eye regression data remains test-only because the pinned upstream source has no corresponding fixture.
 
 The demo's file picker, export, and appearance controls live outside the component. Open `/?embedded` to see two independent viewers in host panels.
 

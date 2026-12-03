@@ -19,6 +19,8 @@ The default single transient result contains plots and inline trace labels. It h
 
 The demo's file picker, theme/grid inputs, and CSV action are host examples outside `SimulationViewer`. `/?embedded` renders two independent instances side by side. The library does not assume a page layout, shared global selection, or ownership of browser storage.
 
+Demo inputs come from the 23 pinned [circuit-to-svg fixtures](../fixtures/README.md), with source links beside the examples. The same fixtures drive the renderer tests. The screenshots below show those upstream inputs.
+
 ## Plot interactions
 
 - Trace labels toggle visibility. Hiding a trace preserves scales and leaves the label available to restore it.
@@ -41,3 +43,5 @@ Browser tests cover bare defaults, conditional selectors, controlled rendering w
 ![Two embedded instances](images/embedded.png)
 
 ![Mobile viewer](images/mobile.png)
+
+![Upstream five-channel scope](images/scope.png)

@@ -1,7 +1,31 @@
 import { readFile } from "node:fs/promises"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "@playwright/test"
-import { biasCircuit, transientCircuit } from "../../demo/fixtures"
+import {
+  biasCircuit,
+  transientCircuit,
+  upstreamFixtures,
+} from "../../fixtures/circuit-to-svg"
+import { channelCircuit } from "../fixtures/channel-eye"
+
+test("all upstream examples can be selected in the demo", async ({ page }) => {
+  await page.goto("/")
+  for (const fixture of upstreamFixtures) {
+    await page.getByLabel("Example", { exact: true }).selectOption(fixture.id)
+    await expect(page.locator(".simv [role=alert]")).toHaveCount(0)
+    if (["bias", "parameter-bias"].includes(fixture.id))
+      await expect(
+        page.getByRole("table", { name: "DC operating points" }),
+      ).toBeVisible()
+    else await expect(page.locator(".simv-plot").first()).toBeVisible()
+    await expect(
+      page.getByRole("link", { name: "Source: circuit-to-svg", exact: true }),
+    ).toHaveAttribute(
+      "href",
+      new RegExp(fixture.source.replaceAll(".", "\\.") + "$"),
+    )
+  }
+})
 
 test("the default component is only charts and trace labels", async ({
   page,
@@ -13,7 +37,7 @@ test("the default component is only charts and trace labels", async ({
   await expect(
     viewer.locator("header, footer, aside, nav, img, select"),
   ).toHaveCount(0)
-  await expect(viewer.getByRole("button")).toHaveCount(3)
+  await expect(viewer.getByRole("button")).toHaveCount(2)
   const appearance = await viewer.evaluate((element) => {
     const style = getComputedStyle(element)
     return {
@@ -47,17 +71,17 @@ test("sample inspection is linked, exact, keyboard accessible and clearable", as
   await inspector.focus()
   await page.keyboard.press("Home")
   await expect(
-    page.getByRole("button", { name: "Toggle VOUT", exact: true }),
+    page.getByRole("button", { name: "Toggle V(VOUT)", exact: true }),
   ).toContainText("0 V")
   await expect(page.locator('[data-cursor="sample"]')).toHaveCount(2)
   await page.keyboard.press("End")
   await expect(
     page.getByLabel("Voltage sample coordinate", { exact: true }),
-  ).toContainText("12 ms")
+  ).toContainText("4 ms")
   await page.keyboard.press("ArrowLeft")
   await expect(
     page.getByLabel("Voltage sample coordinate", { exact: true }),
-  ).toContainText("11.99 ms")
+  ).toContainText("3 ms")
   await page.keyboard.press("Escape")
   await expect(page.locator('[data-cursor="sample"]')).toHaveCount(0)
   expect(errors).toEqual([])
@@ -67,15 +91,22 @@ test("trace toggles preserve scales and remain reachable when every trace is hid
   page,
 }) => {
   await page.goto("/")
-  const path = page.locator('path[data-series-id="output"]')
+  const path = page.locator('path[data-series-id="voltage-graph-vout"]')
   const original = await path.getAttribute("d")
   await page
-    .getByRole("button", { name: "Toggle Reference · 3.3 V", exact: true })
+    .getByRole("button", { name: "Toggle I(LOAD_CURRENT)", exact: true })
     .click()
   await expect(path).toHaveAttribute("d", original!)
-  await page.getByRole("button", { name: "Toggle VOUT", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Toggle I(LOAD_CURRENT)", exact: true })
+    .click()
+  await page
+    .getByRole("button", { name: "Toggle V(VOUT)", exact: true })
+    .click()
   await expect(page.getByRole("status")).toContainText("All traces hidden")
-  await page.getByRole("button", { name: "Toggle VOUT", exact: true }).focus()
+  await page
+    .getByRole("button", { name: "Toggle V(VOUT)", exact: true })
+    .focus()
   await page.keyboard.press("Enter")
   await expect(path).toHaveAttribute("d", original!)
 })
@@ -107,7 +138,7 @@ test("wheel and drag keep geometry and scales fixed", async ({ page }) => {
   const chart = page.getByRole("img", { name: "Voltage versus Time" })
   const box = await chart.getAttribute("viewBox")
   const original = await page
-    .locator('path[data-series-id="output"]')
+    .locator('path[data-series-id="voltage-graph-vout"]')
     .getAttribute("d")
   const bounds = (await chart.boundingBox())!
   await page.mouse.move(bounds.x + 120, bounds.y + 80)
@@ -116,10 +147,9 @@ test("wheel and drag keep geometry and scales fixed", async ({ page }) => {
   await page.mouse.move(bounds.x + 230, bounds.y + 90)
   await page.mouse.up()
   await expect(chart).toHaveAttribute("viewBox", box!)
-  await expect(page.locator('path[data-series-id="output"]')).toHaveAttribute(
-    "d",
-    original!,
-  )
+  await expect(
+    page.locator('path[data-series-id="voltage-graph-vout"]'),
+  ).toHaveAttribute("d", original!)
 })
 
 test("simulation and AC selectors appear only for the applicable results", async ({
@@ -127,7 +157,9 @@ test("simulation and AC selectors appear only for the applicable results", async
 }) => {
   await page.goto("/")
   await page.getByLabel("Example", { exact: true }).selectOption("all")
-  await page.getByLabel("Simulation", { exact: true }).selectOption("low-pass")
+  await page
+    .getByLabel("Simulation", { exact: true })
+    .selectOption("simulation_experiment_ac_decade_sweep")
   await expect(
     page.getByRole("img", { name: "Phase versus Frequency" }),
   ).toBeVisible()
@@ -140,10 +172,12 @@ test("simulation and AC selectors appear only for the applicable results", async
   await expect(
     page.getByLabel("Phase sample coordinate", { exact: true }),
   ).toContainText("1 MHz")
-  await page.getByLabel("Simulation", { exact: true }).selectOption("bias")
+  await page
+    .getByLabel("Simulation", { exact: true })
+    .selectOption("simulation_experiment_dc_operating_point")
   await expect(
     page.getByRole("table", { name: "DC operating points" }),
-  ).toContainText("2.5 nA")
+  ).toContainText("1.2 A")
   await expect(page.locator(".simv svg")).toHaveCount(0)
 })
 
@@ -153,22 +187,26 @@ test("scope metadata stays on labels and readouts use physical units", async ({
   await page.goto("/")
   await page.getByLabel("Example", { exact: true }).selectOption("scope")
   await expect(
-    page.getByRole("button", { name: /Toggle CH1/ }),
-  ).toHaveAttribute("title", /500 mV\/div/)
+    page.getByRole("button", { name: "Toggle VO", exact: true }),
+  ).toHaveAttribute("title", /50 mV\/div/)
   await page
     .getByRole("group", { name: /^Oscilloscope sample inspector/ })
     .focus()
   await page.keyboard.press("Home")
-  await expect(page.getByRole("button", { name: /Toggle CH1/ })).toContainText(
-    "0 V",
-  )
+  await expect(
+    page.getByRole("button", { name: "Toggle VO", exact: true }),
+  ).toContainText("3.25 V")
 })
 
 test("eye results retain separate windows and original sample metadata", async ({
   page,
 }) => {
   await page.goto("/")
-  await page.getByLabel("Example", { exact: true }).selectOption("eye")
+  await page.getByLabel("Open Circuit JSON", { exact: true }).setInputFiles({
+    name: "channel-regression.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(channelCircuit)),
+  })
   await page.getByLabel("Result", { exact: true }).selectOption("receiver-eye")
   await expect(
     page.locator('path[data-series-id="receiver-recording"]'),
@@ -188,11 +226,9 @@ test("CSV is a host action and retains all 200,001 original samples", async ({
     page.locator(".simv").getByRole("button", { name: /Export/ }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole("button", { name: /Toggle .*isolated extrema/ }),
+    page.getByRole("button", { name: "Toggle VOUT", exact: true }),
   ).toHaveAttribute("title", /200,001 samples/)
-  const d = await page
-    .locator('path[data-series-id="large-voltage"]')
-    .getAttribute("d")
+  const d = await page.locator('path[data-series-id="vout"]').getAttribute("d")
   expect(d).not.toMatch(/NaN|Infinity/)
   expect(d!.split("L").length).toBeLessThan(5000)
   await page.getByText("Demo options", { exact: true }).click()
@@ -255,12 +291,12 @@ test("embedded viewers keep independent state, host sizing and theme", async ({
   await expect(viewers.nth(1)).toHaveAttribute("data-theme", "dark")
   await viewers
     .nth(0)
-    .getByRole("button", { name: "Toggle VOUT", exact: true })
+    .getByRole("button", { name: "Toggle V(VOUT)", exact: true })
     .click()
   await expect(
-    viewers.nth(0).locator('path[data-series-id="output"]'),
+    viewers.nth(0).locator('path[data-series-id="voltage-graph-vout"]'),
   ).toHaveCount(0)
-  await expect(viewers.nth(1).locator("path[data-series-id]")).toHaveCount(2)
+  await expect(viewers.nth(1).locator("path[data-series-id]")).toHaveCount(4)
   const original = await viewers
     .nth(1)
     .locator(".simv-plot svg")
