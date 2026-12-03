@@ -1,125 +1,124 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { buildAxis, project, reduceSamples, type Axis } from "../data/axes"
-import { formatNumber, formatValue, getDisplayUnit } from "../data/format"
+import { project, reduceSamples, type Axis } from "../data/axes"
+import { formatNumber, getDisplayUnit } from "../data/format"
 import { getDisplayY } from "../data/prepareSimulationData"
-import type { Sample, SimulationData, SimulationSeries } from "../data/types"
+import type { SimulationData, SimulationSeries } from "../data/types"
+import { findNearestSample } from "./measurements"
 
-export function findNearestSample(
-  points: readonly Sample[],
-  x: number,
-): Sample | undefined {
-  if (points.length === 0) return undefined
-  const descending = points[0]!.x > points.at(-1)!.x
-  let low = 0
-  let high = points.length - 1
-  while (low < high) {
-    const middle = (low + high) >>> 1
-    if (descending ? points[middle]!.x > x : points[middle]!.x < x)
-      low = middle + 1
-    else high = middle
-  }
-  const candidate = points[low]!
-  const previous = points[Math.max(0, low - 1)]!
-  return Math.abs(previous.x - x) < Math.abs(candidate.x - x)
-    ? previous
-    : candidate
-}
+export { findNearestSample } from "./measurements"
 
-function* axisValues(
+export function* axisValues(
   series: readonly SimulationSeries[],
   coordinate: "x" | "y",
 ): Generator<number> {
-  for (const entry of series) {
-    for (const path of entry.windows ?? [entry.points]) {
+  for (const entry of series)
+    for (const path of entry.windows ?? [entry.points])
       for (const point of path)
         yield coordinate === "x" ? point.x : getDisplayY(point, entry)
-    }
-  }
 }
 
-function makePath(
-  points: readonly Sample[],
-  series: SimulationSeries,
-  xAxis: Axis,
-  yAxis: Axis,
-  width: number,
-  height: number,
-  left: number,
-): string {
-  const plotWidth = Math.max(1, width - left - 22)
-  return reduceSamples(points, plotWidth)
-    .map((point, index) => {
-      const x = project(point.x, xAxis, left, width - 22)
-      const y = project(getDisplayY(point, series), yAxis, height - 48, 18)
-      return `${index === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`
-    })
-    .join(" ")
+export interface ChartPane {
+  id: string
+  title: string
+  unit: string
+  data: SimulationData
+  series: SimulationSeries[]
+  yAxis: Axis
 }
 
 export function SimulationChart({
-  data,
-  series,
-  title,
-  unit,
-  plotHeight = 280,
+  pane,
+  visible,
+  xAxis,
+  axisLeft,
+  cursorA,
+  cursorB,
+  selectedId,
+  grid,
+  plotHeight,
+  onHover,
+  onPlace,
+  onStep,
 }: {
-  data: SimulationData
-  series: SimulationSeries[]
-  title: string
-  unit: string
+  pane: ChartPane
+  visible: ReadonlySet<string>
+  xAxis: Axis
+  axisLeft: number
+  cursorA: number | null
+  cursorB: number | null
+  selectedId?: string
+  grid: boolean
   plotHeight?: number
+  onHover: (x: number | null) => void
+  onPlace: (x: number) => void
+  onStep: (key: string) => void
 }): React.JSX.Element {
   const frameRef = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(800)
-  const [cursor, setCursor] = useState<number | null>(null)
+  const [size, setSize] = useState({ width: 800, height: 260 })
   const id = useId().replaceAll(":", "")
   useEffect(() => {
     const element = frameRef.current
     if (!element) return
-    const resize = (): void =>
-      setWidth(Math.max(180, element.getBoundingClientRect().width))
+    const resize = (): void => {
+      const bounds = element.getBoundingClientRect()
+      setSize({
+        width: Math.max(180, bounds.width),
+        height: Math.max(180, bounds.height),
+      })
+    }
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const height = Math.max(180, plotHeight)
-  const xAxis = useMemo(
-    () =>
-      buildAxis(axisValues(series, "x"), {
-        scale: data.xAxis.scale,
-        padding: false,
-      }),
-    [series, data.xAxis.scale],
+  const { width, height } = size
+  const series = useMemo(
+    () => pane.series.filter((entry) => visible.has(entry.id)),
+    [pane.series, visible],
   )
-  const yAxis = useMemo(() => buildAxis(axisValues(series, "y")), [series])
+  // Stable scales make visibility changes predictable; all panes share x.
+  const yAxis = pane.yAxis
   const xUnit = getDisplayUnit(
     Math.max(Math.abs(xAxis.min), Math.abs(xAxis.max)),
-    data.xAxis.unit,
+    pane.data.xAxis.unit,
   )
   const yUnit = getDisplayUnit(
     Math.max(Math.abs(yAxis.min), Math.abs(yAxis.max)),
-    unit,
+    pane.unit,
   )
-  const left = Math.max(
-    64,
-    ...yAxis.ticks.map(
-      (tick) => formatNumber(tick * yUnit.factor).length * 7 + 30,
-    ),
-  )
+  const left = axisLeft
+  const right = width - 24
+  const top = 12
+  const bottom = height - 44
   const xTicks: { value: number; label: string; x: number }[] = []
   let previousTickEnd = -Infinity
-  for (const tick of xAxis.ticks) {
+  const candidates = [...new Set([xAxis.min, ...xAxis.ticks, xAxis.max])].sort(
+    (a, b) => a - b,
+  )
+  const endLabel = readTick(xAxis.max)
+  const endStart = right - endLabel.length * 3.4
+  function readTick(tick: number): string {
     const display =
-      xAxis.scale === "log" ? getDisplayUnit(tick, data.xAxis.unit) : xUnit
+      xAxis.scale === "log" ? getDisplayUnit(tick, pane.data.xAxis.unit) : xUnit
     const prefix =
       xAxis.scale === "log"
-        ? display.unit.slice(0, -data.xAxis.unit.length)
+        ? display.unit.slice(0, -pane.data.xAxis.unit.length)
+        : ""
+    return `${formatNumber(tick * display.factor)}${prefix}`
+  }
+  for (const tick of candidates) {
+    const display =
+      xAxis.scale === "log" ? getDisplayUnit(tick, pane.data.xAxis.unit) : xUnit
+    const prefix =
+      xAxis.scale === "log"
+        ? display.unit.slice(0, -pane.data.xAxis.unit.length)
         : ""
     const label = `${formatNumber(tick * display.factor)}${prefix}`
-    const x = project(tick, xAxis, left, width - 22)
-    const halfWidth = label.length * 3.5
-    if (x - halfWidth <= previousTickEnd + 8) continue
+    const x = project(tick, xAxis, left, right)
+    const halfWidth = label.length * 3.4
+    if (tick !== xAxis.max && x + halfWidth > endStart - 14) continue
+    if (x - halfWidth <= previousTickEnd + 14 || x + halfWidth > width - 4)
+      continue
     xTicks.push({ value: tick, label, x })
     previousTickEnd = x + halfWidth
   }
@@ -129,181 +128,252 @@ export function SimulationChart({
         (entry.windows ?? [entry.points]).map((points, index) => ({
           id: `${entry.id}-${index}`,
           series: entry,
-          d: makePath(points, entry, xAxis, yAxis, width, height, left),
+          d: reduceSamples(points, Math.max(1, right - left))
+            .map((point, index) => {
+              const x = project(point.x, xAxis, left, right)
+              const y = project(getDisplayY(point, entry), yAxis, bottom, top)
+              return `${index === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`
+            })
+            .join(" "),
           single: points.length === 1 ? points[0] : undefined,
         })),
       ),
-    [series, xAxis, yAxis, width, height, left],
+    [series, xAxis, yAxis, right, bottom, left],
   )
-  const cursorX =
-    cursor === null ? null : project(cursor, xAxis, left, width - 22)
-  const allowCursor = data.kind !== "eye"
-  const tickFontSize = width < 400 ? 11 : 12
+  const allowCursor = pane.data.kind !== "eye"
+  const coordinate = (
+    event: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>,
+  ): number => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const x = ((event.clientX - bounds.left) * width) / bounds.width
+    const ratio = Math.max(
+      0,
+      Math.min(1, (x - left) / Math.max(1, right - left)),
+    )
+    return xAxis.scale === "log"
+      ? 10 **
+          (Math.log10(xAxis.min) +
+            ratio * (Math.log10(xAxis.max) - Math.log10(xAxis.min)))
+      : xAxis.min + ratio * (xAxis.max - xAxis.min)
+  }
+  const cursor = (value: number, label: string): React.JSX.Element => {
+    const x = project(value, xAxis, left, right)
+    return (
+      <g
+        className={`simv-cursor simv-cursor-${label.toLowerCase()}`}
+        data-cursor={label}
+      >
+        <line
+          x1={x}
+          x2={x}
+          y1={top}
+          y2={bottom}
+          strokeDasharray={label === "B" ? "3 3" : "5 3"}
+        />
+        {series.map((entry) => {
+          const sample = findNearestSample(entry.points, value)
+          return sample ? (
+            <circle
+              key={entry.id}
+              cx={project(sample.x, xAxis, left, right)}
+              cy={project(getDisplayY(sample, entry), yAxis, bottom, top)}
+              r="3.5"
+              fill={entry.color}
+              stroke="var(--simv-bg)"
+              strokeWidth="1.5"
+            />
+          ) : null
+        })}
+        <rect
+          x={Math.max(left, Math.min(right - 18, x - 9))}
+          y={top}
+          width="18"
+          height="17"
+          rx="3"
+        />
+        <text
+          x={Math.max(left + 9, Math.min(right - 9, x))}
+          y={top + 12}
+          textAnchor="middle"
+        >
+          {label}
+        </text>
+      </g>
+    )
+  }
 
   return (
-    <section className="simv-chart" aria-label={title}>
+    <section
+      className="simv-chart"
+      aria-label={pane.title}
+      style={plotHeight ? { flex: "0 0 auto" } : undefined}
+    >
       <div className="simv-chart-heading">
-        <h3>{title}</h3>
+        <h3>{pane.title}</h3>
         <span>
-          {data.kind === "eye" ? "Recorded eye windows" : "Recorded samples"}
+          {pane.data.kind === "eye"
+            ? "2 UI · overlapping windows"
+            : `${xAxis.scale === "log" ? "Logarithmic" : "Linear"} ${pane.data.xAxis.label.toLowerCase()}`}
         </span>
       </div>
       <div
         ref={frameRef}
         className="simv-plot"
+        style={
+          plotHeight
+            ? { height: Math.max(180, plotHeight), flex: "0 0 auto" }
+            : undefined
+        }
         tabIndex={allowCursor ? 0 : undefined}
         role={allowCursor ? "group" : undefined}
         aria-label={
           allowCursor
-            ? `${title} sample inspector. Use left and right arrow keys.`
+            ? `${pane.title} sample inspector. Use left and right arrow keys; Enter to pin; Escape to clear.`
             : undefined
         }
         onKeyDown={(event) => {
           if (
             !allowCursor ||
-            !["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(
-              event.key,
-            )
+            ![
+              "ArrowLeft",
+              "ArrowRight",
+              "Home",
+              "End",
+              "Escape",
+              "Enter",
+            ].includes(event.key)
           )
             return
           event.preventDefault()
-          const points = series[0]?.points ?? []
-          if (event.key === "Escape") {
-            setCursor(null)
-            return
-          }
-          if (event.key === "Home") {
-            setCursor(points[0]?.x ?? null)
-            return
-          }
-          if (event.key === "End") {
-            setCursor(points.at(-1)?.x ?? null)
-            return
-          }
-          const nearest = findNearestSample(points, cursor ?? xAxis.min)
-          const index = nearest ? points.indexOf(nearest) : 0
-          const next = Math.max(
-            0,
-            Math.min(
-              points.length - 1,
-              index + (event.key === "ArrowRight" ? 1 : -1),
-            ),
-          )
-          setCursor(points[next]?.x ?? null)
+          onStep(event.key)
         }}
       >
         <svg
           role="img"
-          aria-label={`${title} versus ${data.xAxis.label}`}
+          aria-label={`${pane.title} versus ${pane.data.xAxis.label}`}
           width="100%"
-          height={height}
+          height="100%"
           viewBox={`0 0 ${width} ${height}`}
-          onPointerMove={(event) => {
-            if (!allowCursor) return
-            const bounds = event.currentTarget.getBoundingClientRect()
-            const x = ((event.clientX - bounds.left) * width) / bounds.width
-            const ratio = Math.max(
-              0,
-              Math.min(1, (x - left) / Math.max(1, width - left - 22)),
-            )
-            setCursor(
-              xAxis.scale === "log"
-                ? 10 **
-                    (Math.log10(xAxis.min) +
-                      ratio * (Math.log10(xAxis.max) - Math.log10(xAxis.min)))
-                : xAxis.min + ratio * (xAxis.max - xAxis.min),
-            )
-          }}
-          onPointerLeave={() => setCursor(null)}
+          onPointerMove={(event) => allowCursor && onHover(coordinate(event))}
+          onPointerLeave={() => onHover(null)}
+          onClick={(event) => allowCursor && onPlace(coordinate(event))}
         >
-          <title>{`${title} versus ${data.xAxis.label}`}</title>
+          <title>{`${pane.title} versus ${pane.data.xAxis.label}`}</title>
           <defs>
             <clipPath id={`${id}-plot`}>
               <rect
                 x={left}
-                y={18}
-                width={Math.max(1, width - left - 22)}
-                height={height - 66}
+                y={top}
+                width={Math.max(1, right - left)}
+                height={Math.max(1, bottom - top)}
               />
             </clipPath>
           </defs>
+          <rect
+            x={left}
+            y={top}
+            width={Math.max(1, right - left)}
+            height={Math.max(1, bottom - top)}
+            fill="var(--simv-plot-bg)"
+          />
           {yAxis.ticks.map((tick) => {
-            const y = project(tick, yAxis, height - 48, 18)
+            const y = project(tick, yAxis, bottom, top)
+            const label = formatNumber(tick * yUnit.factor)
             return (
               <g key={tick}>
-                <line
-                  x1={left}
-                  x2={width - 22}
-                  y1={y}
-                  y2={y}
-                  stroke="var(--simv-grid)"
-                />
-                <text
-                  x={left - 9}
-                  y={y + 4}
-                  textAnchor="end"
-                  fontSize={tickFontSize}
-                >
-                  {formatNumber(tick * yUnit.factor)}
-                </text>
-              </g>
-            )
-          })}
-          {xTicks.map(({ value, label, x }) => {
-            return (
-              <g key={value}>
-                <line
-                  x1={x}
-                  x2={x}
-                  y1={18}
-                  y2={height - 48}
-                  stroke="var(--simv-grid)"
-                />
-                <text
-                  data-axis="x"
-                  x={x}
-                  y={height - 28}
-                  textAnchor="middle"
-                  fontSize={tickFontSize}
-                >
+                {grid && (
+                  <line
+                    x1={left}
+                    x2={right}
+                    y1={y}
+                    y2={y}
+                    stroke={
+                      tick === 0 ? "var(--simv-zero)" : "var(--simv-grid)"
+                    }
+                  />
+                )}
+                <text x={left - 12} y={y + 4} textAnchor="end" fontSize={11}>
                   {label}
                 </text>
               </g>
             )
           })}
+          {xTicks.map(({ value, label, x }) => (
+            <g key={value}>
+              {grid && (
+                <line
+                  x1={x}
+                  x2={x}
+                  y1={top}
+                  y2={bottom}
+                  stroke="var(--simv-grid)"
+                />
+              )}
+              <line
+                x1={x}
+                x2={x}
+                y1={bottom}
+                y2={bottom + 4}
+                stroke="var(--simv-border)"
+              />
+              <text
+                data-axis="x"
+                x={x}
+                y={bottom + 19}
+                textAnchor="middle"
+                fontSize={11}
+              >
+                {label}
+              </text>
+            </g>
+          ))}
+          <line
+            x1={left}
+            x2={right}
+            y1={bottom}
+            y2={bottom}
+            stroke="var(--simv-border)"
+          />
           <text
-            x={16}
-            y={(height - 30) / 2}
-            transform={`rotate(-90, 16, ${(height - 30) / 2})`}
-            textAnchor="middle"
-            fontSize={12}
+            x={left - 12}
+            y={top - 2}
+            textAnchor="end"
+            fontSize="11"
+            className="simv-axis-unit"
           >
             {yUnit.unit}
           </text>
           <text
-            x={(width + left - 22) / 2}
-            y={height - 7}
+            x={(width + left - 24) / 2}
+            y={height - 4}
             textAnchor="middle"
-            fontSize={12}
+            fontSize="11"
           >
-            {data.xAxis.label}
+            {pane.data.xAxis.label}
             {xUnit.unit
-              ? ` (${xAxis.scale === "log" ? data.xAxis.unit : xUnit.unit})`
+              ? ` (${xAxis.scale === "log" ? pane.data.xAxis.unit : xUnit.unit})`
               : ""}
           </text>
           <g clipPath={`url(#${id}-plot)`}>
+            {cursorA !== null && cursorB !== null && (
+              <rect
+                x={project(Math.min(cursorA, cursorB), xAxis, left, right)}
+                y={top}
+                width={Math.abs(
+                  project(cursorA, xAxis, left, right) -
+                    project(cursorB, xAxis, left, right),
+                )}
+                height={bottom - top}
+                fill="var(--simv-selection)"
+              />
+            )}
             {paths.map(({ id: pathId, series: entry, d, single }) =>
               single ? (
                 <circle
                   key={pathId}
-                  cx={project(single.x, xAxis, left, width - 22)}
-                  cy={project(
-                    getDisplayY(single, entry),
-                    yAxis,
-                    height - 48,
-                    18,
-                  )}
-                  r={4}
+                  cx={project(single.x, xAxis, left, right)}
+                  cy={project(getDisplayY(single, entry), yAxis, bottom, top)}
+                  r="4"
                   fill={entry.color}
                 />
               ) : (
@@ -313,36 +383,24 @@ export function SimulationChart({
                   d={d}
                   fill="none"
                   stroke={entry.color}
-                  strokeWidth={data.kind === "eye" ? 1 : 1.7}
-                  opacity={data.kind === "eye" ? 0.22 : 1}
+                  strokeWidth={
+                    pane.data.kind === "eye"
+                      ? 1
+                      : selectedId === entry.id
+                        ? 2
+                        : 1.6
+                  }
+                  opacity={pane.data.kind === "eye" ? 0.22 : 1}
                   vectorEffect="non-scaling-stroke"
                 />
               ),
             )}
-            {cursorX !== null && (
-              <line
-                x1={cursorX}
-                x2={cursorX}
-                y1={18}
-                y2={height - 48}
-                stroke="var(--simv-muted)"
-                strokeDasharray="4 4"
-              />
-            )}
+            {allowCursor && cursorA !== null && cursor(cursorA, "A")}
+            {allowCursor && cursorB !== null && cursor(cursorB, "B")}
           </g>
         </svg>
-        {cursor !== null && (
-          <div className="simv-readout" role="status" aria-live="polite">
-            <strong>{formatValue(cursor, data.xAxis.unit)}</strong>
-            {series.map((entry) => {
-              const point = findNearestSample(entry.points, cursor)
-              return point ? (
-                <span key={entry.id}>
-                  {entry.label}: <b>{formatValue(point.y, entry.unit)}</b>
-                </span>
-              ) : null
-            })}
-          </div>
+        {series.length === 0 && (
+          <div className="simv-pane-empty">No visible signals in this plot</div>
         )}
       </div>
     </section>

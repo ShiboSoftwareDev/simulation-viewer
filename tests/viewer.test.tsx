@@ -2,7 +2,14 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { AnalogSimulationViewer, SimulationViewer } from "../src"
-import { biasCircuit, transientCircuit } from "../demo/fixtures"
+import { acCircuit, biasCircuit, transientCircuit } from "../demo/fixtures"
+import { readValue } from "../src/components/measurements"
+
+test("compact measurement labels normalize prefix boundaries and degree symbols", () => {
+  assert.equal(readValue(0.000999999999, "V"), "1 mV")
+  assert.equal(readValue(-999.999999, "V"), "-1 kV")
+  assert.equal(readValue(-45, "°"), "-45°")
+})
 
 test("server rendering produces native charts and no image/transform navigation", () => {
   const html = renderToStaticMarkup(
@@ -47,7 +54,25 @@ test("DC operating points render as a measurement table", () => {
   assert.match(html, /DC operating points/)
   assert.match(html, /3.3 V/)
   assert.match(html, /2.5 nA/)
-  assert.doesNotMatch(html, /<svg/)
+  assert.doesNotMatch(html, /class="simv-plot"/)
+})
+
+test("AC defaults to linked magnitude and phase, with a controlled single-pane option", () => {
+  const both = renderToStaticMarkup(
+    <SimulationViewer circuitJson={acCircuit} />,
+  )
+  assert.match(both, /Voltage versus Frequency/)
+  assert.match(both, /Phase versus Frequency/)
+  const phase = renderToStaticMarkup(
+    <SimulationViewer
+      circuitJson={acCircuit}
+      acSweepView="phase"
+      theme="dark"
+    />,
+  )
+  assert.match(phase, /data-theme="dark"/)
+  assert.match(phase, /Phase versus Frequency/)
+  assert.doesNotMatch(phase, /Voltage versus Frequency/)
 })
 
 test("compatibility export uses the same independent viewer", () => {
