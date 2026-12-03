@@ -1,4 +1,7 @@
 import type { CircuitJson } from "circuit-json"
+import multiProbeResults from "../../examples/data/circuit-to-svg/multi-probe.json" with {
+  type: "json",
+}
 import { createLargeCircuit } from "../../examples/data/circuit-to-svg/large-recording"
 import * as analysis from "../../examples/data/circuit-to-svg/non-transient"
 import * as transient from "../../examples/data/circuit-to-svg/transient"
@@ -22,6 +25,16 @@ export const upstreamCases: {
     id: "probes",
     path: "examples/transient/probe-names.fixture.tsx",
     load: () => transient.probeNamesCircuit,
+  },
+  {
+    id: "multi-probe",
+    path: "examples/transient/multiple-probes.fixture.tsx",
+    load: () => multiProbeResults.graphs as CircuitJson,
+  },
+  {
+    id: "four-probe-display",
+    path: "examples/scope/four-probe-display.fixture.tsx",
+    load: () => multiProbeResults.scope as CircuitJson,
   },
   {
     id: "scope",

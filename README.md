@@ -15,7 +15,7 @@ bun start
 
 Open React Cosmos at [localhost:5000](http://localhost:5000). Each example is a small `examples/**/*.fixture.tsx` file. There is no separate demo application.
 
-Fixtures cover transient voltage/current, AC/DC and parameter sweeps, oscilloscope displays, large recordings, channel/eye results, component states, and host integration. The 23 analog inputs come from pinned [circuit-to-svg examples](examples/data/README.md).
+Fixtures cover transient voltage/current, multiple probes, AC/DC and parameter sweeps, oscilloscope displays, large recordings, channel/eye results, component states, and host integration. Analog inputs come from pinned [circuit-to-svg examples](examples/data/README.md).
 
 ```sh
 bun run build       # package → dist/
