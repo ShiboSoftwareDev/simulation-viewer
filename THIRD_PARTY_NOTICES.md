@@ -1,6 +1,6 @@
 # Third-party notices
 
-The fixture data in `fixtures/circuit-to-svg/` is adapted from [tscircuit/circuit-to-svg](https://github.com/tscircuit/circuit-to-svg/tree/8c0c6c67833fcb74fab0f2fc0626b87a59f4fd4b), revision `8c0c6c67833fcb74fab0f2fc0626b87a59f4fd4b`. Sources include `tests/fixtures/non-transient-simulation-results.ts` and the transient, scope, probe/color, long-label, DAC, overlap, start-time, and large-recording examples under `tests/sim/`. See [fixtures/README.md](fixtures/README.md) and the catalog's source paths for the complete mapping. The upstream package declares the ISC license. These fixtures support the demo and compatibility tests; they are not included in the published viewer entrypoints.
+The fixture data in `examples/data/circuit-to-svg/` is adapted from [tscircuit/circuit-to-svg](https://github.com/tscircuit/circuit-to-svg/tree/8c0c6c67833fcb74fab0f2fc0626b87a59f4fd4b), revision `8c0c6c67833fcb74fab0f2fc0626b87a59f4fd4b`. Sources include `tests/fixtures/non-transient-simulation-results.ts` and the transient, scope, probe/color, long-label, DAC, overlap, start-time, and large-recording examples under `tests/sim/`. See [examples/data/README.md](examples/data/README.md) for the complete mapping. The upstream package declares the ISC license. These fixtures support Cosmos and compatibility tests; they are not included in the published viewer entrypoints.
 
 Copyright: tscircuit contributors.
 

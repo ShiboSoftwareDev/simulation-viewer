@@ -1,47 +1,29 @@
-# Embedding the simulation viewer
+# Viewer behavior
 
-The component follows the structure of [SchematicViewer](https://github.com/tscircuit/schematic-viewer/blob/main/lib/components/SchematicViewer.tsx) and [PCBViewer](https://github.com/tscircuit/pcb-viewer/blob/main/src/PCBViewer.tsx): the host owns the surrounding application and the viewer renders its content with contextual controls.
+The viewer follows the embeddable component boundary of SchematicViewer and PCBViewer. The host owns application navigation, borders, tabs, theme settings, file input, and export. The component renders saved results and their interactions.
 
-The default single transient result contains plots and inline trace labels. It has no logo, application title, toolbar, sidebar, footer, border, shadow, or rounded frame. Applicable selectors appear for multiple simulations, channel/eye results, or AC view selection. Hosts can disable these with `showControls={false}` and set the corresponding controlled props themselves.
+## Plots and inspection
 
-```tsx
-<div style={{ height: 500 }}>
-  <SimulationViewer
-    circuitJson={circuitJson}
-    simulationExperimentId={selectedSimulationId}
-    acSweepView="both"
-    showControls={false}
-    theme={theme}
-    containerStyle={{ height: "100%" }}
-  />
-</div>
-```
+Voltage and current use separate aligned plots unless scope metadata explicitly maps them to divisions. Trace labels toggle visibility without changing the axis domains. Titles expose original sample counts and scope scale/offset metadata.
 
-The demo's file picker, theme/grid inputs, and CSV action are host examples outside `SimulationViewer`. `/?embedded` renders two independent instances side by side. The library does not assume a page layout, shared global selection, or ownership of browser storage.
+Hover, tap, or use the keyboard to inspect recorded samples. Click or press Enter to hold a reading; Clear or Escape releases it. Values appear inline under trace labels. Other traces use their nearest recorded sample without interpolation. AC magnitude and phase share the inspection coordinate.
 
-Demo inputs come from the 23 pinned [circuit-to-svg fixtures](../fixtures/README.md), with source links beside the examples. The same fixtures drive the renderer tests. The screenshots below show those upstream inputs.
+Plots follow the host dimensions with readable text at small widths. Wheel and drag leave the axes fixed. The viewer has no application branding, navigation, export toolbar, or appearance menu.
 
-## Plot interactions
+## Large recordings
 
-- Trace labels toggle visibility. Hiding a trace preserves scales and leaves the label available to restore it.
-- Plots share their x domain and axis margins. Voltage/current remain separate unless the source explicitly declares scope divisions.
-- Hover or tap shows recorded sample values beside trace labels. Clicking holds the sample; Clear appears only while a sample is held.
-- Left/Right and Home/End step through the focused plot's first visible signal. Escape clears the sample. Keyboard readings are announced.
-- Other traces use their own nearest recorded samples without interpolation. Scope readouts retain physical units. Eye windows stay separate and omit sample cursors.
-- Theme and grid are props. CSV is a headless data helper for the host. Neither needs a permanent control inside the viewer.
+Every original sample remains in the prepared model. SVG geometry alone is reduced: each sample bucket preserves its first/last point and extrema in sample order. Axes, inspection, and CSV use the complete recording.
 
-Axes and labels remain actual text at narrow widths. Plots use the available container height, with scrolling when the container cannot accommodate readable plots. There is no image-wide zoom or panning.
+## Eye diagrams
 
-## Checks
+Eyes consume published `simulation_eye_diagram`, `simulation_pcb_transient_channel_simulation`, `simulation_pcb_driver_receiver_channel`, and `simulation_signal_waveform_result` records. They use each receiver's declared bit rate and offset rather than inferring a clock.
 
-Browser tests cover bare defaults, conditional selectors, controlled rendering without selectors, independent embedded instances, resizing, keyboard/pointer inspection, stable visibility changes, scope units, eye windows, large recordings, host-side CSV, and automated WCAG AA scans in both themes.
+Only complete overlapping two-UI windows within the measurement gate and recording are drawn. Interior adaptive samples are preserved; only window boundaries are interpolated. With no explicit gate, the first two UIs after the channel offset are skipped for settling. Each trace is limited to 10,000 windows. Missing references and excessive requests produce errors; disabled drivers and constant literal patterns are excluded.
 
-![Default transient viewer](images/transient.png)
+Eye plots omit the sample cursor because overlaid windows have ambiguous absolute coordinates. CSV exports the original recording in absolute time.
 
-![AC viewer](images/ac.png)
+## Cosmos examples
 
-![Two embedded instances](images/embedded.png)
+Every example is a `.fixture.tsx` file. The 23 analog fixtures preserve the [upstream inputs](../examples/data/README.md). Interaction fixtures separately demonstrate controlled selection, multiple embedded viewers, file input, CSV export, and a narrow host. Appearance and state fixtures exercise the corresponding component props.
 
-![Mobile viewer](images/mobile.png)
-
-![Upstream five-channel scope](images/scope.png)
+Styles are scoped to `.simv`. Hosts can override CSS variables such as `--simv-bg`, `--simv-text`, `--simv-muted`, and `--simv-grid` through `containerStyle` or a custom class.

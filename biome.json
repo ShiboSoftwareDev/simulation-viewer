@@ -1,20 +1,49 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "organizeImports": { "enabled": true },
+  "formatter": { "enabled": true, "indentStyle": "space" },
   "files": {
-    "includes": [
-      "src/**",
-      "demo/**",
-      "fixtures/**",
-      "tests/**",
-      "scripts/**",
-      "*.json",
-      "*.ts",
-      "!package-lock.json"
+    "ignore": [
+      "cosmos-export",
+      "dist",
+      "node_modules",
+      "bun.lock",
+      "package.json",
+      "playwright-report",
+      "test-results"
     ]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2 },
   "javascript": {
-    "formatter": { "quoteStyle": "double", "semicolons": "asNeeded" }
+    "formatter": {
+      "jsxQuoteStyle": "double",
+      "quoteProperties": "asNeeded",
+      "trailingCommas": "all",
+      "semicolons": "asNeeded",
+      "arrowParentheses": "always",
+      "bracketSpacing": true,
+      "bracketSameLine": false
+    }
   },
-  "linter": { "enabled": false }
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "suspicious": { "noExplicitAny": "off" },
+      "complexity": { "noForEach": "off" },
+      "correctness": { "useExhaustiveDependencies": "off" },
+      "a11y": { "useKeyWithClickEvents": "off", "noSvgWithoutTitle": "off" },
+      "style": {
+        "noNonNullAssertion": "off",
+        "useNumberNamespace": "off",
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": true,
+            "requireAscii": true,
+            "filenameCases": ["kebab-case", "export"]
+          }
+        }
+      }
+    }
+  }
 }

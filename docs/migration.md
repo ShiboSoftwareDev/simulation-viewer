@@ -46,7 +46,7 @@ The host owns the surrounding border, tabs, application title, theme controls, a
 
 The simulation tab now shows results only. If a host also needs the circuit, compose its existing `SchematicViewer` in a separate pane, with navigation restricted to that pane. Retire the `hideSchematicInAnalogSimulation` setting after callers migrate. The compatibility component alias and ignored `hideSchematic` prop ease the initial import change. Schematic-specific `colorOverrides` are not a viewer prop; use scoped chart CSS variables for styling.
 
-Check loading/error behavior, experiment selection, layout at narrow widths, and large recordings in the actual host before deleting the old component. This repository's standalone demo is not evidence that Runframe/Desktop migration is complete.
+Check loading/error behavior, experiment selection, layout at narrow widths, and large recordings in the actual host before deleting the old component. Passing the Cosmos fixtures does not establish that Runframe/Desktop migration is complete.
 
 ## Existing PRs
 
