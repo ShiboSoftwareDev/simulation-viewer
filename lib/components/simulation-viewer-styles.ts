@@ -1,6 +1,5 @@
 export const styles = `
 .simv { --simv-bg:#fff; --simv-text:#222; --simv-muted:#626971; --simv-grid:#edf0f2; --simv-zero:#d6dbe0; --simv-border:#dde1e5; --simv-accent:#2563eb; position:relative; display:flex; flex-direction:column; min-width:0; min-height:200px; background:var(--simv-bg); color:var(--simv-text); font:13px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color-scheme:light; overflow:hidden; }
-.simv[data-theme=dark] { --simv-bg:#181818; --simv-text:#eee; --simv-muted:#a3a3a3; --simv-grid:#292929; --simv-zero:#444; --simv-border:#404040; --simv-accent:#a4c2ff; color-scheme:dark; }
 .simv *, .simv *::before, .simv *::after { box-sizing:border-box; }
 .simv button, .simv select { font:inherit; color:inherit; }
 .simv button { cursor:pointer; }

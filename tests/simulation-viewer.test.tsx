@@ -66,13 +66,8 @@ test("AC defaults to linked magnitude and phase, with a controlled single-pane o
   expect(both).toMatch(/Voltage versus Frequency/)
   expect(both).toMatch(/Phase versus Frequency/)
   const phase = renderToStaticMarkup(
-    <SimulationViewer
-      circuitJson={acCircuit}
-      acSweepView="phase"
-      theme="dark"
-    />,
+    <SimulationViewer circuitJson={acCircuit} acSweepView="phase" />,
   )
-  expect(phase).toMatch(/data-theme="dark"/)
   expect(phase).toMatch(/Phase versus Frequency/)
   expect(phase).not.toMatch(/Voltage versus Frequency/)
 })

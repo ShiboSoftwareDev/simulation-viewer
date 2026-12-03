@@ -1,6 +1,6 @@
 # Viewer behavior
 
-The viewer follows the embeddable component boundary of SchematicViewer and PCBViewer. The host owns application navigation, borders, tabs, theme settings, file input, and export. The component renders saved results and their interactions.
+The viewer follows the embeddable component boundary of SchematicViewer and PCBViewer. The host owns application navigation, borders, tabs, file input, and export. The component renders saved results and their interactions with a single light appearance.
 
 ## Plots and inspection
 

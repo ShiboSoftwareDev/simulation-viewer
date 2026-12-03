@@ -102,7 +102,7 @@ try {
     `
     import {SimulationViewer,type SimulationViewerProps} from '@shibosoftwaredev/simulation-viewer';
     import {prepareSimulationData} from '@shibosoftwaredev/simulation-viewer/data';
-    const props:SimulationViewerProps={circuitJson:[],theme:'dark',showControls:false};
+    const props:SimulationViewerProps={circuitJson:[],showControls:false};
     const viewer=<SimulationViewer {...props}/>;
     void viewer;void prepareSimulationData;
   `,

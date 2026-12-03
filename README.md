@@ -44,7 +44,7 @@ export function Results({ circuitJson }: { circuitJson: CircuitJson }) {
 }
 ```
 
-React/React DOM 18+ and Circuit JSON 0.0.565+ are peer dependencies. Server rendering is supported; no stylesheet import is needed.
+React/React DOM 18+ and Circuit JSON 0.0.565+ are peer dependencies. The viewer uses a single light appearance. Server rendering is supported; no stylesheet import is needed.
 
 | Prop | Behavior |
 | --- | --- |
@@ -53,7 +53,7 @@ React/React DOM 18+ and Circuit JSON 0.0.565+ are peer dependencies. Server rend
 | `acSweepView`, `onAcSweepViewChange` | `"both"`, `"magnitude"`, or `"phase"`; defaults to both. |
 | `eyeDiagramId`, `onEyeDiagramChange` | Controlled eye selection. Empty ID selects the channel waveform. |
 | `showControls` | Show applicable result selectors; defaults to true. A single transient result needs none. |
-| `theme`, `showGrid` | Host-selected appearance; defaults to `"light"` and true. |
+| `showGrid` | Grid visibility; defaults to true. |
 | `isLoading`, `error` | Host-provided execution status. |
 | `width`, `height`, `plotHeight` | Optional pixel dimensions. Height defaults to 500. |
 | `className`, `containerStyle` | Host sizing and scoped styling. Use `height: "100%"` inside a parent with a defined height. |

@@ -19,7 +19,6 @@ export interface SimulationViewerProps {
   onSimulationChange?: (simulationExperimentId: string) => void
   acSweepView?: AcSweepDisplay
   onAcSweepViewChange?: (view: AcSweepDisplay) => void
-  theme?: "light" | "dark"
   showControls?: boolean
   showGrid?: boolean
   eyeDiagramId?: string
@@ -45,7 +44,6 @@ export function SimulationViewer({
   onSimulationChange,
   acSweepView: controlledAcView,
   onAcSweepViewChange,
-  theme = "light",
   showControls = true,
   showGrid = true,
   eyeDiagramId,
@@ -213,7 +211,6 @@ export function SimulationViewer({
   return (
     <div
       className={`simv ${className}`}
-      data-theme={theme}
       style={{ width: width ?? "100%", height, ...containerStyle }}
       aria-label="Simulation viewer"
       aria-busy={isLoading}

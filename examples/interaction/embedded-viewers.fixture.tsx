@@ -17,7 +17,6 @@ export default () => (
     <SimulationViewer
       circuitJson={acCircuit}
       showControls={false}
-      theme="dark"
       containerStyle={{ height: "100%" }}
     />
   </div>

@@ -287,9 +287,7 @@ for (const width of [320, 390, 768]) {
   })
 }
 
-test("embedded viewers keep independent state, sizing and theme", async ({
-  page,
-}) => {
+test("embedded viewers keep independent state and sizing", async ({ page }) => {
   const fixture = await openFixture(
     page,
     "examples/interaction/embedded-viewers.fixture.tsx",
@@ -297,8 +295,6 @@ test("embedded viewers keep independent state, sizing and theme", async ({
   const viewers = fixture.locator(".simv")
   await expect(viewers).toHaveCount(2)
   await expect(viewers.nth(1).getByRole("combobox")).toHaveCount(0)
-  await expect(viewers.nth(0)).toHaveAttribute("data-theme", "light")
-  await expect(viewers.nth(1)).toHaveAttribute("data-theme", "dark")
   await viewers
     .nth(0)
     .getByRole("button", { name: "Toggle V(VOUT)", exact: true })
@@ -382,20 +378,13 @@ test("host file input replaces results and recovers from invalid documents", asy
   await expect(fixture.getByRole("alert")).toHaveCount(0)
 })
 
-for (const theme of ["light", "dark"] as const) {
-  test(`${theme} component passes automated WCAG AA checks`, async ({
-    page,
-  }) => {
-    await openRenderer(
-      page,
-      theme === "dark" ? "examples/appearance/dark.fixture.tsx" : transient,
-    )
-    await page.getByRole("group", { name: /^Voltage sample inspector/ }).focus()
-    await page.keyboard.press("Home")
-    const results = await new AxeBuilder({ page })
-      .include(".simv")
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze()
-    expect(results.violations).toEqual([])
-  })
-}
+test("the component passes automated WCAG AA checks", async ({ page }) => {
+  await openRenderer(page)
+  await page.getByRole("group", { name: /^Voltage sample inspector/ }).focus()
+  await page.keyboard.press("Home")
+  const results = await new AxeBuilder({ page })
+    .include(".simv")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze()
+  expect(results.violations).toEqual([])
+})
