@@ -82,10 +82,10 @@ export function SimulationResults({
       ),
     [panes],
   )
-  const clear = (): void => {
+  const release = (): void => {
     setHeld(null)
     setHover(null)
-    setAnnouncement("Sample cleared.")
+    setAnnouncement("Sample released.")
   }
   const snap = (x: number, referenceId?: string): number =>
     findNearestSample(
@@ -101,7 +101,7 @@ export function SimulationResults({
     })
   const step = (key: string, referenceId?: string): void => {
     if (key === "Escape") {
-      clear()
+      release()
       return
     }
     const reference = data.series.find((entry) => entry.id === referenceId)
@@ -133,7 +133,7 @@ export function SimulationResults({
     <div
       className="simv-results"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) clear()
+        if (event.key === "Escape" && !event.defaultPrevented) release()
       }}
     >
       <div className="simv-sr-only" aria-live="polite" aria-atomic="true">
@@ -154,15 +154,16 @@ export function SimulationResults({
           xAxis={xAxis}
           axisLeft={axisLeft}
           cursorX={cursorX}
-          held={held !== null}
           grid={showGrid}
           plotHeight={plotHeight}
           onToggle={toggle}
-          onClear={clear}
           onHover={(x, id) => {
             if (held === null) setHover(x === null ? null : snap(x, id))
           }}
-          onPlace={(x, id) => setHeld(snap(x, id))}
+          onPlace={(x, id) => {
+            if (held !== null) release()
+            else setHeld(snap(x, id))
+          }}
           onStep={step}
         />
       ))}

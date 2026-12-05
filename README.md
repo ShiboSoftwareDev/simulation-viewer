@@ -62,7 +62,7 @@ React/React DOM 18+ and Circuit JSON 0.0.565+ are peer dependencies. The viewer 
 
 The component contains plots, inline trace toggles/readouts, and contextual result selectors. The host owns borders, application navigation, file input, export, and appearance controls. Those integrations have separate Cosmos fixtures.
 
-Hover to inspect recorded samples, click to hold, and use Clear to release. Focus a plot and use Left/Right or Home/End to step through samples; Enter holds and Escape clears. Readouts use physical units, including scope traces. AC panes share the inspection coordinate. Wheel and drag leave scales fixed.
+Hover to inspect recorded samples. Click or tap to hold a reading; click or tap any plot again to release it. Focus a plot and use Left/Right or Home/End to step through samples; Enter holds and Escape releases. Readouts use physical units, including scope traces. AC panes share the inspection coordinate. Wheel and drag leave scales fixed.
 
 Large recordings retain every original sample. Display geometry preserves bucket endpoints and extrema. Eye diagrams use declared clock timing and complete two-UI windows; see [viewer behavior](docs/viewer-design.md).
 

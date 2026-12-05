@@ -72,7 +72,7 @@ test("the component contains only plots and trace labels", async ({ page }) => {
   ).toBe("rgb(255, 255, 255)")
 })
 
-test("sample inspection is linked, exact, keyboard accessible and clearable", async ({
+test("sample inspection is linked, exact, keyboard accessible and releasable", async ({
   page,
 }) => {
   const fixture = await openFixture(page)
@@ -120,7 +120,7 @@ test("trace toggles keep scales stable and stay reachable when hidden", async ({
   await expect(path).toHaveAttribute("d", original!)
 })
 
-test("clicking holds a sample with a contextual clear action", async ({
+test("a second click releases a pinned sample across linked plots", async ({
   page,
 }) => {
   const fixture = await openFixture(page)
@@ -130,16 +130,51 @@ test("clicking holds a sample with a contextual clear action", async ({
   const value = await fixture
     .getByLabel("Voltage sample coordinate", { exact: true })
     .textContent()
+  await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
+  await expect(fixture.locator(".simv").getByRole("button")).toHaveCount(2)
   await page.mouse.move(1, 1)
   await expect(
     fixture.getByLabel("Voltage sample coordinate", { exact: true }),
   ).toHaveText(value!)
-  await fixture
-    .getByRole("button", { name: "Clear voltage sample", exact: true })
-    .click()
+  await fixture.getByRole("img", { name: "Current versus Time" }).click()
+  await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
   await expect(
     fixture.getByLabel("Voltage sample coordinate", { exact: true }),
   ).toHaveCount(0)
+  await page.mouse.move(bounds.x + bounds.width * 0.75, bounds.y + 75)
+  await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
+  await chart.click({ position: { x: bounds.width * 0.75, y: 75 } })
+  const repinnedValue = await fixture
+    .getByLabel("Voltage sample coordinate", { exact: true })
+    .textContent()
+  await page.mouse.move(1, 1)
+  await expect(
+    fixture.getByLabel("Voltage sample coordinate", { exact: true }),
+  ).toHaveText(repinnedValue!)
+})
+
+test.describe("touch sample inspection", () => {
+  test.use({ hasTouch: true })
+
+  test("a second tap releases a pinned sample and another tap can pin again", async ({
+    page,
+  }) => {
+    const fixture = await openFixture(page)
+    const voltage = fixture.getByRole("img", { name: "Voltage versus Time" })
+    await voltage.tap({ position: { x: 60, y: 75 } })
+    await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
+    await expect(
+      fixture.getByLabel("Voltage sample coordinate", { exact: true }),
+    ).toHaveText("0 s")
+    await fixture.getByRole("img", { name: "Current versus Time" }).tap()
+    await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
+    await expect(
+      fixture.getByLabel("Voltage sample coordinate", { exact: true }),
+    ).toHaveCount(0)
+    await voltage.tap({ position: { x: 60, y: 75 } })
+    await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
+    await expect(fixture.locator(".simv").getByRole("button")).toHaveCount(2)
+  })
 })
 
 test("wheel and drag leave geometry and scales fixed", async ({ page }) => {

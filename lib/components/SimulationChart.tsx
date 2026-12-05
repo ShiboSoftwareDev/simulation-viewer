@@ -32,9 +32,7 @@ export function SimulationChart({
   xAxis,
   axisLeft,
   cursorX,
-  held,
   onToggle,
-  onClear,
   grid,
   plotHeight,
   onHover,
@@ -46,9 +44,7 @@ export function SimulationChart({
   xAxis: Axis
   axisLeft: number
   cursorX: number | null
-  held: boolean
   onToggle: (id: string) => void
-  onClear: () => void
   grid: boolean
   plotHeight?: number
   onHover: (x: number | null, referenceId?: string) => void
@@ -189,25 +185,13 @@ export function SimulationChart({
     >
       <div className="simv-chart-heading">
         <h3>{pane.title}</h3>
-        {allowCursor && (
-          <div className="simv-coordinate">
-            {cursorX !== null && (
-              <>
-                <output aria-label={`${pane.title} sample coordinate`}>
-                  {readValue(cursorX, pane.data.xAxis.unit)}
-                </output>
-                {held && (
-                  <button
-                    type="button"
-                    onClick={onClear}
-                    aria-label={`Clear ${pane.title.toLowerCase()} sample`}
-                  >
-                    Clear
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+        {allowCursor && cursorX !== null && (
+          <output
+            className="simv-coordinate"
+            aria-label={`${pane.title} sample coordinate`}
+          >
+            {readValue(cursorX, pane.data.xAxis.unit)}
+          </output>
         )}
       </div>
       <div
@@ -260,7 +244,7 @@ export function SimulationChart({
         role={allowCursor ? "group" : undefined}
         aria-label={
           allowCursor
-            ? `${pane.title} sample inspector. Use left and right arrow keys; Enter to pin; Escape to clear.`
+            ? `${pane.title} sample inspector. Click or tap to pin or release a sample. Use left and right arrow keys; Enter to pin; Escape to release.`
             : undefined
         }
         onKeyDown={(event) => {
