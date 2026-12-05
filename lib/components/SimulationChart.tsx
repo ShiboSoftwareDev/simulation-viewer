@@ -37,6 +37,7 @@ export function SimulationChart({
   plotHeight,
   onHover,
   onPlace,
+  onRelease,
   onStep,
 }: {
   pane: ChartPane
@@ -49,6 +50,7 @@ export function SimulationChart({
   plotHeight?: number
   onHover: (x: number | null, referenceId?: string) => void
   onPlace: (x: number, referenceId?: string) => void
+  onRelease?: () => void
   onStep: (key: string, referenceId?: string) => void
 }): React.JSX.Element {
   const frameRef = useRef<HTMLDivElement>(null)
@@ -186,12 +188,26 @@ export function SimulationChart({
       <div className="simv-chart-heading">
         <h3>{pane.title}</h3>
         {allowCursor && cursorX !== null && (
-          <output
-            className="simv-coordinate"
-            aria-label={`${pane.title} sample coordinate`}
-          >
-            {readValue(cursorX, pane.data.xAxis.unit)}
-          </output>
+          <div className="simv-coordinate-actions">
+            <output
+              className="simv-coordinate"
+              aria-label={`${pane.title} sample coordinate`}
+            >
+              {readValue(cursorX, pane.data.xAxis.unit)}
+            </output>
+            {onRelease && (
+              <button
+                type="button"
+                className="simv-unpin"
+                onClick={() => {
+                  onRelease()
+                  frameRef.current?.focus({ preventScroll: true })
+                }}
+              >
+                Unpin
+              </button>
+            )}
+          </div>
         )}
       </div>
       <div
@@ -244,7 +260,7 @@ export function SimulationChart({
         role={allowCursor ? "group" : undefined}
         aria-label={
           allowCursor
-            ? `${pane.title} sample inspector. Click or tap to pin or move to a sample; select the pinned sample again to release it. Use left and right arrow keys; Enter to pin; Escape to release.`
+            ? `${pane.title} sample inspector. Click or tap to pin or move to a sample. Use left and right arrow keys; Enter to pin; Escape or Unpin to release.`
             : undefined
         }
         onKeyDown={(event) => {

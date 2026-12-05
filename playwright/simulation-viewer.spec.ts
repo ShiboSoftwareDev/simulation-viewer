@@ -94,6 +94,21 @@ test("sample inspection is linked, exact, keyboard accessible and releasable", a
   ).toContainText("3 ms")
   await page.keyboard.press("Escape")
   await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
+  await expect(
+    fixture.getByRole("button", { name: "Unpin", exact: true }),
+  ).toHaveCount(0)
+  await page.keyboard.press("Home")
+  await fixture
+    .getByRole("button", { name: "Unpin", exact: true })
+    .press("Enter")
+  await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
+  await expect(
+    fixture.getByRole("group", { name: /^Voltage sample inspector/ }),
+  ).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(
+    fixture.getByLabel("Voltage sample coordinate", { exact: true }),
+  ).toHaveText("1 ms")
 })
 
 test("trace toggles keep scales stable and stay reachable when hidden", async ({
@@ -120,7 +135,7 @@ test("trace toggles keep scales stable and stay reachable when hidden", async ({
   await expect(path).toHaveAttribute("d", original!)
 })
 
-test("one click moves a pinned sample; selecting it again releases it", async ({
+test("one click moves a pinned sample and Unpin releases all linked plots", async ({
   page,
 }) => {
   const fixture = await openFixture(page)
@@ -130,6 +145,10 @@ test("one click moves a pinned sample; selecting it again releases it", async ({
   const coordinate = fixture.getByLabel("Voltage sample coordinate", {
     exact: true,
   })
+  const unpin = fixture.getByRole("button", { name: "Unpin", exact: true })
+  await chart.hover({ position: { x: 60, y: 75 } })
+  await expect(coordinate).toHaveText("0 s")
+  await expect(unpin).toHaveCount(0)
   await chart.click({ position: { x: 60, y: 75 } })
   await expect(coordinate).toHaveText("0 s")
   await current.click({ position: { x: bounds.width * 0.5, y: 75 } })
@@ -137,11 +156,16 @@ test("one click moves a pinned sample; selecting it again releases it", async ({
   await chart.click({ position: { x: bounds.width * 0.75, y: 75 } })
   await expect(coordinate).toHaveText("3 ms")
   await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
-  await expect(fixture.locator(".simv").getByRole("button")).toHaveCount(2)
+  await expect(fixture.locator(".simv").getByRole("button")).toHaveCount(3)
+  await expect(unpin).toHaveCount(1)
   await page.mouse.move(1, 1)
   await expect(coordinate).toHaveText("3 ms")
   await current.click({ position: { x: bounds.width * 0.75, y: 75 } })
+  await expect(coordinate).toHaveText("3 ms")
+  await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
+  await unpin.click()
   await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
+  await expect(unpin).toHaveCount(0)
   await expect(
     fixture.getByLabel("Voltage sample coordinate", { exact: true }),
   ).toHaveCount(0)
@@ -160,7 +184,7 @@ test("one click moves a pinned sample; selecting it again releases it", async ({
 test.describe("touch sample inspection", () => {
   test.use({ hasTouch: true })
 
-  test("one tap moves a pinned sample, including zero, and the same sample releases", async ({
+  test("one tap moves a pinned sample, including zero, and Unpin releases it", async ({
     page,
   }) => {
     const fixture = await openFixture(page)
@@ -180,13 +204,18 @@ test.describe("touch sample inspection", () => {
     await current.tap({ position: { x: 60, y: 75 } })
     await expect(coordinate).toHaveText("0 s")
     await voltage.tap({ position: { x: 60, y: 75 } })
+    await expect(coordinate).toHaveText("0 s")
+    await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
+    const unpin = fixture.getByRole("button", { name: "Unpin", exact: true })
+    await expect(unpin).toHaveCount(1)
+    await unpin.tap()
     await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
     await expect(
       fixture.getByLabel("Voltage sample coordinate", { exact: true }),
     ).toHaveCount(0)
     await voltage.tap({ position: { x: 60, y: 75 } })
     await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
-    await expect(fixture.locator(".simv").getByRole("button")).toHaveCount(2)
+    await expect(fixture.locator(".simv").getByRole("button")).toHaveCount(3)
   })
 })
 

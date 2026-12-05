@@ -146,7 +146,7 @@ export function SimulationResults({
           </p>
         ),
       )}
-      {panes.map((pane) => (
+      {panes.map((pane, index) => (
         <SimulationChart
           key={pane.id}
           pane={pane}
@@ -157,14 +157,11 @@ export function SimulationResults({
           grid={showGrid}
           plotHeight={plotHeight}
           onToggle={toggle}
+          onRelease={held !== null && index === 0 ? release : undefined}
           onHover={(x, id) => {
             if (held === null) setHover(x === null ? null : snap(x, id))
           }}
-          onPlace={(x, id) => {
-            const next = snap(x, id)
-            if (held === next) release()
-            else setHeld(next)
-          }}
+          onPlace={(x, id) => setHeld(snap(x, id))}
           onStep={step}
         />
       ))}

@@ -6,7 +6,7 @@ The viewer follows the embeddable component boundary of SchematicViewer and PCBV
 
 Voltage and current use separate aligned plots unless scope metadata explicitly maps them to divisions. Trace labels toggle visibility without changing the axis domains. Titles expose original sample counts and scope scale/offset metadata.
 
-Hover, tap, or use the keyboard to inspect recorded samples. Click or tap to hold a reading; selecting another sample moves the pinned reading immediately. Select the pinned sample again in any linked plot to release it. Enter holds a keyboard reading and Escape releases it. Values appear inline under trace labels. Other traces use their nearest recorded sample without interpolation. AC magnitude and phase share the inspection coordinate.
+Hover, tap, or use the keyboard to inspect recorded samples. Click or tap to hold a reading; selecting another sample moves the pinned reading immediately. Unpin appears beside the first plot's coordinate only while pinned and releases all linked plots. Escape also releases the sample. Enter holds a keyboard reading. Repeated clicks on the same sample keep it pinned. Unpin returns focus to the plot so keyboard inspection can continue. Values appear inline under trace labels. Other traces use their nearest recorded sample without interpolation. AC magnitude and phase share the inspection coordinate.
 
 Plots follow the host dimensions with readable text at small widths. Wheel and drag leave the axes fixed. The viewer has no application branding, navigation, export toolbar, or appearance menu.
 

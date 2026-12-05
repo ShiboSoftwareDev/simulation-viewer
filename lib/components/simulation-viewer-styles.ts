@@ -10,7 +10,10 @@ export const styles = `
 .simv-chart { flex:1; display:flex; flex-direction:column; min-width:0; min-height:228px; }
 .simv-chart-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:24px; }
 .simv-chart h3 { margin:0; font-size:12px; font-weight:500; color:var(--simv-muted); }
+.simv-coordinate-actions { display:flex; align-items:center; gap:8px; }
 .simv-coordinate { display:flex; align-items:center; min-height:24px; font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--simv-muted); }
+.simv .simv-unpin { min-width:44px; min-height:24px; border:0; border-radius:2px; background:transparent; padding:2px 4px; color:var(--simv-muted); font-size:12px; }
+.simv .simv-unpin:hover { color:var(--simv-text); text-decoration:underline; text-underline-offset:3px; }
 .simv-legend { display:flex; align-items:flex-start; flex-wrap:wrap; gap:4px 20px; padding:2px 0 5px; }
 .simv-trace { display:flex; flex-direction:column; align-items:flex-start; min-width:0; max-width:100%; border:0; border-radius:2px; background:transparent; padding:2px 0; text-align:left; }
 .simv-trace-label { display:flex; align-items:center; gap:6px; font-size:12px; overflow-wrap:anywhere; }
