@@ -161,8 +161,9 @@ export function SimulationResults({
             if (held === null) setHover(x === null ? null : snap(x, id))
           }}
           onPlace={(x, id) => {
-            if (held !== null) release()
-            else setHeld(snap(x, id))
+            const next = snap(x, id)
+            if (held === next) release()
+            else setHeld(next)
           }}
           onStep={step}
         />

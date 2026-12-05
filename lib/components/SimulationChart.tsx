@@ -244,7 +244,7 @@ export function SimulationChart({
         role={allowCursor ? "group" : undefined}
         aria-label={
           allowCursor
-            ? `${pane.title} sample inspector. Click or tap to pin or release a sample. Use left and right arrow keys; Enter to pin; Escape to release.`
+            ? `${pane.title} sample inspector. Click or tap to pin or move to a sample; select the pinned sample again to release it. Use left and right arrow keys; Enter to pin; Escape to release.`
             : undefined
         }
         onKeyDown={(event) => {

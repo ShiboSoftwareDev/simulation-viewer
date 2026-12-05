@@ -120,23 +120,27 @@ test("trace toggles keep scales stable and stay reachable when hidden", async ({
   await expect(path).toHaveAttribute("d", original!)
 })
 
-test("a second click releases a pinned sample across linked plots", async ({
+test("one click moves a pinned sample; selecting it again releases it", async ({
   page,
 }) => {
   const fixture = await openFixture(page)
   const chart = fixture.getByRole("img", { name: "Voltage versus Time" })
+  const current = fixture.getByRole("img", { name: "Current versus Time" })
   const bounds = (await chart.boundingBox())!
-  await chart.click({ position: { x: bounds.width * 0.5, y: 75 } })
-  const value = await fixture
-    .getByLabel("Voltage sample coordinate", { exact: true })
-    .textContent()
+  const coordinate = fixture.getByLabel("Voltage sample coordinate", {
+    exact: true,
+  })
+  await chart.click({ position: { x: 60, y: 75 } })
+  await expect(coordinate).toHaveText("0 s")
+  await current.click({ position: { x: bounds.width * 0.5, y: 75 } })
+  await expect(coordinate).toHaveText("2 ms")
+  await chart.click({ position: { x: bounds.width * 0.75, y: 75 } })
+  await expect(coordinate).toHaveText("3 ms")
   await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
   await expect(fixture.locator(".simv").getByRole("button")).toHaveCount(2)
   await page.mouse.move(1, 1)
-  await expect(
-    fixture.getByLabel("Voltage sample coordinate", { exact: true }),
-  ).toHaveText(value!)
-  await fixture.getByRole("img", { name: "Current versus Time" }).click()
+  await expect(coordinate).toHaveText("3 ms")
+  await current.click({ position: { x: bounds.width * 0.75, y: 75 } })
   await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
   await expect(
     fixture.getByLabel("Voltage sample coordinate", { exact: true }),
@@ -156,17 +160,26 @@ test("a second click releases a pinned sample across linked plots", async ({
 test.describe("touch sample inspection", () => {
   test.use({ hasTouch: true })
 
-  test("a second tap releases a pinned sample and another tap can pin again", async ({
+  test("one tap moves a pinned sample, including zero, and the same sample releases", async ({
     page,
   }) => {
     const fixture = await openFixture(page)
     const voltage = fixture.getByRole("img", { name: "Voltage versus Time" })
+    const current = fixture.getByRole("img", { name: "Current versus Time" })
+    const bounds = (await voltage.boundingBox())!
+    const coordinate = fixture.getByLabel("Voltage sample coordinate", {
+      exact: true,
+    })
     await voltage.tap({ position: { x: 60, y: 75 } })
     await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(2)
-    await expect(
-      fixture.getByLabel("Voltage sample coordinate", { exact: true }),
-    ).toHaveText("0 s")
-    await fixture.getByRole("img", { name: "Current versus Time" }).tap()
+    await expect(coordinate).toHaveText("0 s")
+    await current.tap({ position: { x: bounds.width * 0.5, y: 75 } })
+    await expect(coordinate).toHaveText("2 ms")
+    await voltage.tap({ position: { x: bounds.width * 0.75, y: 75 } })
+    await expect(coordinate).toHaveText("3 ms")
+    await current.tap({ position: { x: 60, y: 75 } })
+    await expect(coordinate).toHaveText("0 s")
+    await voltage.tap({ position: { x: 60, y: 75 } })
     await expect(fixture.locator('[data-cursor="sample"]')).toHaveCount(0)
     await expect(
       fixture.getByLabel("Voltage sample coordinate", { exact: true }),
