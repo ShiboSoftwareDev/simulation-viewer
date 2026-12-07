@@ -1,38 +1,46 @@
-import { useMemo, useState } from "react"
+import { useMemo, useReducer, useState } from "react"
 import { buildAxis } from "../data/axes"
-import { formatNumber, formatValue, getDisplayUnit } from "../data/format"
-import type { SimulationData, SimulationSeries } from "../data/types"
-import { findNearestSample, readValue } from "../utils/measurements"
+import { formatMeasurement, formatNumber, getDisplayUnit } from "../data/format"
+import type {
+  ChartPaneKind,
+  SimulationResult,
+  SimulationSeries,
+} from "../data/types"
+import {
+  INITIAL_SAMPLE_CURSOR,
+  sampleCursorReducer,
+} from "../utils/sample-cursor"
 import { type ChartPane, SimulationChart, axisValues } from "./SimulationChart"
 
 export function SimulationResults({
-  models,
+  simulationResults,
   plotHeight,
   showGrid,
 }: {
-  models: SimulationData[]
+  simulationResults: SimulationResult[]
   plotHeight?: number
   showGrid: boolean
 }): React.JSX.Element {
-  const data = models[0]!
+  const simulationResult = simulationResults[0]!
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
-  const [hover, setHover] = useState<number | null>(null)
-  const [held, setHeld] = useState<number | null>(null)
-  const [announcement, setAnnouncement] = useState("")
-  const cursorX = held ?? hover
+  const [cursor, dispatchCursor] = useReducer(
+    sampleCursorReducer,
+    INITIAL_SAMPLE_CURSOR,
+  )
+  const cursorX = cursor.pinnedX ?? cursor.hoverX
   const visible = useMemo(
     () =>
       new Set(
-        data.series
+        simulationResult.series
           .filter((entry) => !hidden.has(entry.id))
           .map((entry) => entry.id),
       ),
-    [data.series, hidden],
+    [simulationResult.series, hidden],
   )
   const panes = useMemo(
     () =>
-      models.flatMap((model, index) => {
-        const groups = new Map<string, SimulationSeries[]>()
+      simulationResults.flatMap((model, index) => {
+        const groups = new Map<ChartPaneKind, SimulationSeries[]>()
         for (const series of model.series) {
           const key = series.scope ? "scope" : series.quantity
           groups.set(key, [...(groups.get(key) ?? []), series])
@@ -40,7 +48,7 @@ export function SimulationResults({
         return [...groups].map(
           ([key, series]): ChartPane => ({
             id: `${index}:${key}`,
-            data: model,
+            simulationResult: model,
             series,
             yAxis: buildAxis(axisValues(series, "y")),
             title:
@@ -55,15 +63,15 @@ export function SimulationResults({
           }),
         )
       }),
-    [models],
+    [simulationResults],
   )
   const xAxis = useMemo(
     () =>
-      buildAxis(axisValues(data.series, "x"), {
-        scale: data.xAxis.scale,
-        padding: false,
+      buildAxis(axisValues(simulationResult.series, "x"), {
+        scale: simulationResult.xAxis.scale,
+        disablePadding: true,
       }),
-    [data.series, data.xAxis.scale],
+    [simulationResult.series, simulationResult.xAxis.scale],
   )
   const axisLeft = useMemo(
     () =>
@@ -82,64 +90,19 @@ export function SimulationResults({
       ),
     [panes],
   )
-  const release = (): void => {
-    setHeld(null)
-    setHover(null)
-    setAnnouncement("Sample released.")
-  }
-  const snap = (x: number, referenceId?: string): number =>
-    findNearestSample(
-      data.series.find((entry) => entry.id === referenceId)?.points ?? [],
-      x,
-    )?.x ?? x
-  const toggle = (id: string): void =>
-    setHidden((previous) => {
-      const next = new Set(previous)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  const step = (key: string, referenceId?: string): void => {
-    if (key === "Escape") {
-      release()
-      return
-    }
-    const reference = data.series.find((entry) => entry.id === referenceId)
-    if (!reference?.points.length) return
-    const points = reference.points
-    const nearest = findNearestSample(points, cursorX ?? points[0]!.x)
-    const index = nearest ? points.indexOf(nearest) : 0
-    const next =
-      key === "Home"
-        ? 0
-        : key === "End"
-          ? points.length - 1
-          : key === "Enter"
-            ? index
-            : Math.max(
-                0,
-                Math.min(
-                  points.length - 1,
-                  index + (key === "ArrowRight" ? 1 : -1),
-                ),
-              )
-    setHeld(points[next]!.x)
-    setAnnouncement(
-      `${reference.label}: ${readValue(points[next]!.y, reference.unit)} at ${readValue(points[next]!.x, data.xAxis.unit)}.`,
-    )
-  }
 
   return (
     <div
       className="simv-results"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) release()
+        if (event.key === "Escape" && !event.defaultPrevented)
+          dispatchCursor({ type: "release" })
       }}
     >
       <div className="simv-sr-only" aria-live="polite" aria-atomic="true">
-        {announcement}
+        {cursor.announcement}
       </div>
-      {[...new Set(models.flatMap((model) => model.warnings))].map(
+      {[...new Set(simulationResults.flatMap((model) => model.warnings))].map(
         (warning) => (
           <p className="simv-notice" role="alert" key={warning}>
             {warning}
@@ -156,16 +119,54 @@ export function SimulationResults({
           cursorX={cursorX}
           grid={showGrid}
           plotHeight={plotHeight}
-          onToggle={toggle}
-          onRelease={held !== null && index === 0 ? release : undefined}
-          onHover={(x, id) => {
-            if (held === null) setHover(x === null ? null : snap(x, id))
-          }}
-          onPlace={(x, id) => setHeld(snap(x, id))}
-          onStep={step}
+          onToggle={(id) =>
+            setHidden((previous) => {
+              const next = new Set(previous)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              return next
+            })
+          }
+          onRelease={
+            cursor.pinnedX !== null && index === 0
+              ? () => dispatchCursor({ type: "release" })
+              : undefined
+          }
+          onHover={(coordinate, referenceSeriesId) =>
+            dispatchCursor({
+              type: "hover",
+              coordinate,
+              referenceSeries: simulationResult.series.find(
+                (entry) => entry.id === referenceSeriesId,
+              ),
+            })
+          }
+          onPlace={(coordinate, referenceSeriesId) =>
+            dispatchCursor({
+              type: "pin",
+              coordinate,
+              referenceSeries: simulationResult.series.find(
+                (entry) => entry.id === referenceSeriesId,
+              ),
+            })
+          }
+          onStep={(key, referenceSeriesId) =>
+            dispatchCursor(
+              key === "Escape"
+                ? { type: "release" }
+                : {
+                    type: "step",
+                    key,
+                    xAxisUnit: simulationResult.xAxis.unit,
+                    referenceSeries: simulationResult.series.find(
+                      (entry) => entry.id === referenceSeriesId,
+                    ),
+                  },
+            )
+          }
         />
       ))}
-      {data.operatingPoints.length > 0 && (
+      {simulationResult.operatingPoints.length > 0 && (
         <table className="simv-table" aria-label="DC operating points">
           <thead>
             <tr>
@@ -174,7 +175,7 @@ export function SimulationResults({
             </tr>
           </thead>
           <tbody>
-            {data.operatingPoints.map((point) => (
+            {simulationResult.operatingPoints.map((point) => (
               <tr key={point.id}>
                 <td>
                   <span
@@ -183,7 +184,7 @@ export function SimulationResults({
                   />
                   {point.label}
                 </td>
-                <td>{formatValue(point.value, point.unit)}</td>
+                <td>{formatMeasurement(point.reading, point.unit)}</td>
               </tr>
             ))}
           </tbody>

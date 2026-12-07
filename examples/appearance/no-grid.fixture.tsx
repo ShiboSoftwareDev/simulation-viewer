@@ -4,7 +4,7 @@ import { SimulationViewer } from "lib"
 export default () => (
   <SimulationViewer
     circuitJson={transientCircuit}
-    showGrid={false}
+    hideGrid
     containerStyle={{ height: "100%" }}
   />
 )

@@ -1,11 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { type Axis, project, reduceSamples } from "../data/axes"
+import {
+  type Axis,
+  createAxisProjection,
+  project,
+  reduceSamples,
+} from "../data/axes"
 import { formatNumber, getDisplayUnit } from "../data/format"
-import { getDisplayY } from "../data/prepare-simulation-data"
-import type { SimulationData, SimulationSeries } from "../data/types"
-import { findNearestSample, readValue } from "../utils/measurements"
+import { getDisplayY } from "../data/get-simulation-result"
+import type { SimulationResult, SimulationSeries } from "../data/types"
+import { findNearestSample, formatSampleReading } from "../utils/measurements"
 
-export { findNearestSample } from "../utils/measurements"
+import {
+  formatAxisTick,
+  getPointerCoordinate,
+  measurePlotSize,
+} from "../utils/plot-geometry"
+import { SimulationCursor } from "./SimulationCursor"
 
 export function* axisValues(
   series: readonly SimulationSeries[],
@@ -21,7 +31,7 @@ export interface ChartPane {
   id: string
   title: string
   unit: string
-  data: SimulationData
+  simulationResult: SimulationResult
   series: SimulationSeries[]
   yAxis: Axis
 }
@@ -59,15 +69,8 @@ export function SimulationChart({
   useEffect(() => {
     const element = frameRef.current
     if (!element) return
-    const resize = (): void => {
-      const bounds = element.getBoundingClientRect()
-      setSize({
-        width: Math.max(180, bounds.width),
-        height: Math.max(180, bounds.height),
-      })
-    }
-    resize()
-    const observer = new ResizeObserver(resize)
+    setSize(measurePlotSize(element))
+    const observer = new ResizeObserver(() => setSize(measurePlotSize(element)))
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -80,7 +83,7 @@ export function SimulationChart({
   const yAxis = pane.yAxis
   const xUnit = getDisplayUnit(
     Math.max(Math.abs(xAxis.min), Math.abs(xAxis.max)),
-    pane.data.xAxis.unit,
+    pane.simulationResult.xAxis.unit,
   )
   const yUnit = getDisplayUnit(
     Math.max(Math.abs(yAxis.min), Math.abs(yAxis.max)),
@@ -90,36 +93,37 @@ export function SimulationChart({
   const right = width - 24
   const top = 12
   const bottom = height - 44
-  const xTicks: { value: number; label: string; x: number }[] = []
+  const xProjection = useMemo(
+    () => createAxisProjection({ axis: xAxis, startPx: left, endPx: right }),
+    [xAxis, left, right],
+  )
+  const yProjection = useMemo(
+    () => createAxisProjection({ axis: yAxis, startPx: bottom, endPx: top }),
+    [yAxis, bottom, top],
+  )
+  const xTicks: { coordinate: number; label: string; x: number }[] = []
   let previousTickEnd = -Infinity
   const candidates = [...new Set([xAxis.min, ...xAxis.ticks, xAxis.max])].sort(
     (a, b) => a - b,
   )
-  const endLabel = readTick(xAxis.max)
+  const endLabel = formatAxisTick({
+    tick: xAxis.max,
+    axis: xAxis,
+    unit: pane.simulationResult.xAxis.unit,
+  })
   const endStart = right - endLabel.length * 3.4
-  function readTick(tick: number): string {
-    const display =
-      xAxis.scale === "log" ? getDisplayUnit(tick, pane.data.xAxis.unit) : xUnit
-    const prefix =
-      xAxis.scale === "log"
-        ? display.unit.slice(0, -pane.data.xAxis.unit.length)
-        : ""
-    return `${formatNumber(tick * display.factor)}${prefix}`
-  }
   for (const tick of candidates) {
-    const display =
-      xAxis.scale === "log" ? getDisplayUnit(tick, pane.data.xAxis.unit) : xUnit
-    const prefix =
-      xAxis.scale === "log"
-        ? display.unit.slice(0, -pane.data.xAxis.unit.length)
-        : ""
-    const label = `${formatNumber(tick * display.factor)}${prefix}`
-    const x = project(tick, xAxis, left, right)
+    const label = formatAxisTick({
+      tick,
+      axis: xAxis,
+      unit: pane.simulationResult.xAxis.unit,
+    })
+    const x = project({ coordinate: tick, projection: xProjection })
     const halfWidth = label.length * 3.4
     if (tick !== xAxis.max && x + halfWidth > endStart - 14) continue
     if (x - halfWidth <= previousTickEnd + 14 || x + halfWidth > width - 4)
       continue
-    xTicks.push({ value: tick, label, x })
+    xTicks.push({ coordinate: tick, label, x })
     previousTickEnd = x + halfWidth
   }
   const paths = useMemo(
@@ -130,54 +134,23 @@ export function SimulationChart({
           series: entry,
           d: reduceSamples(points, Math.max(1, right - left))
             .map((point, index) => {
-              const x = project(point.x, xAxis, left, right)
-              const y = project(getDisplayY(point, entry), yAxis, bottom, top)
+              const x = project({
+                coordinate: point.x,
+                projection: xProjection,
+              })
+              const y = project({
+                coordinate: getDisplayY(point, entry),
+                projection: yProjection,
+              })
               return `${index === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`
             })
             .join(" "),
           single: points.length === 1 ? points[0] : undefined,
         })),
       ),
-    [series, xAxis, yAxis, right, bottom, left],
+    [series, xProjection, yProjection, right, left],
   )
-  const allowCursor = pane.data.kind !== "eye"
-  const coordinate = (
-    event: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>,
-  ): number => {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const x = ((event.clientX - bounds.left) * width) / bounds.width
-    const ratio = Math.max(
-      0,
-      Math.min(1, (x - left) / Math.max(1, right - left)),
-    )
-    return xAxis.scale === "log"
-      ? 10 **
-          (Math.log10(xAxis.min) +
-            ratio * (Math.log10(xAxis.max) - Math.log10(xAxis.min)))
-      : xAxis.min + ratio * (xAxis.max - xAxis.min)
-  }
-  const cursor = (value: number): React.JSX.Element => {
-    const x = project(value, xAxis, left, right)
-    return (
-      <g className="simv-cursor" data-cursor="sample">
-        <line x1={x} x2={x} y1={top} y2={bottom} strokeDasharray="4 4" />
-        {series.map((entry) => {
-          const sample = findNearestSample(entry.points, value)
-          return sample ? (
-            <circle
-              key={entry.id}
-              cx={project(sample.x, xAxis, left, right)}
-              cy={project(getDisplayY(sample, entry), yAxis, bottom, top)}
-              r="3"
-              fill={entry.color}
-              stroke="var(--simv-bg)"
-              strokeWidth="1.5"
-            />
-          ) : null
-        })}
-      </g>
-    )
-  }
+  const allowCursor = pane.simulationResult.kind !== "eye"
 
   return (
     <section
@@ -193,7 +166,7 @@ export function SimulationChart({
               className="simv-coordinate"
               aria-label={`${pane.title} sample coordinate`}
             >
-              {readValue(cursorX, pane.data.xAxis.unit)}
+              {formatSampleReading(cursorX, pane.simulationResult.xAxis.unit)}
             </output>
             {onRelease && (
               <button
@@ -221,7 +194,7 @@ export function SimulationChart({
             cursorX !== null && allowCursor
               ? findNearestSample(entry.points, cursorX)
               : undefined
-          const description = `${entry.label} · ${entry.points.length.toLocaleString("en-US")} samples${entry.windows ? ` · ${entry.windows.length.toLocaleString("en-US")} eye windows` : ""}${entry.scope ? ` · ${readValue(entry.scope.unitsPerDiv, entry.unit)}/div · center ${readValue(entry.scope.center, entry.unit)} · offset ${entry.scope.offsetDivs} div` : ""}`
+          const description = `${entry.label} · ${entry.points.length.toLocaleString("en-US")} samples${entry.windows ? ` · ${entry.windows.length.toLocaleString("en-US")} eye windows` : ""}${entry.scope ? ` · ${formatSampleReading(entry.scope.unitsPerDiv, entry.unit)}/div · center ${formatSampleReading(entry.scope.center, entry.unit)} · offset ${entry.scope.offsetDivs} div` : ""}`
           return (
             <button
               type="button"
@@ -241,7 +214,7 @@ export function SimulationChart({
               </span>
               <span className="simv-trace-value" aria-hidden="true">
                 {point && visible.has(entry.id)
-                  ? readValue(point.y, entry.unit)
+                  ? formatSampleReading(point.y, entry.unit)
                   : "\u00a0"}
               </span>
             </button>
@@ -282,19 +255,35 @@ export function SimulationChart({
       >
         <svg
           role="img"
-          aria-label={`${pane.title} versus ${pane.data.xAxis.label}`}
+          aria-label={`${pane.title} versus ${pane.simulationResult.xAxis.label}`}
           width="100%"
           height="100%"
           viewBox={`0 0 ${width} ${height}`}
           onPointerMove={(event) =>
-            allowCursor && onHover(coordinate(event), series[0]?.id)
+            allowCursor &&
+            onHover(
+              getPointerCoordinate({
+                event,
+                plotWidth: width,
+                projection: xProjection,
+              }),
+              series[0]?.id,
+            )
           }
           onPointerLeave={() => onHover(null)}
           onClick={(event) =>
-            allowCursor && onPlace(coordinate(event), series[0]?.id)
+            allowCursor &&
+            onPlace(
+              getPointerCoordinate({
+                event,
+                plotWidth: width,
+                projection: xProjection,
+              }),
+              series[0]?.id,
+            )
           }
         >
-          <title>{`${pane.title} versus ${pane.data.xAxis.label}`}</title>
+          <title>{`${pane.title} versus ${pane.simulationResult.xAxis.label}`}</title>
           <defs>
             <clipPath id={`${id}-plot`}>
               <rect
@@ -313,7 +302,7 @@ export function SimulationChart({
             fill="var(--simv-bg)"
           />
           {yAxis.ticks.map((tick) => {
-            const y = project(tick, yAxis, bottom, top)
+            const y = project({ coordinate: tick, projection: yProjection })
             const label = formatNumber(tick * yUnit.factor)
             return (
               <g key={tick}>
@@ -334,8 +323,8 @@ export function SimulationChart({
               </g>
             )
           })}
-          {xTicks.map(({ value, label, x }) => (
-            <g key={value}>
+          {xTicks.map(({ coordinate, label, x }) => (
+            <g key={coordinate}>
               {grid && (
                 <line
                   x1={x}
@@ -385,9 +374,9 @@ export function SimulationChart({
             textAnchor="middle"
             fontSize="11"
           >
-            {pane.data.xAxis.label}
+            {pane.simulationResult.xAxis.label}
             {xUnit.unit
-              ? ` (${xAxis.scale === "log" ? pane.data.xAxis.unit : xUnit.unit})`
+              ? ` (${xAxis.scale === "log" ? pane.simulationResult.xAxis.unit : xUnit.unit})`
               : ""}
           </text>
           <g clipPath={`url(#${id}-plot)`}>
@@ -395,8 +384,14 @@ export function SimulationChart({
               single ? (
                 <circle
                   key={pathId}
-                  cx={project(single.x, xAxis, left, right)}
-                  cy={project(getDisplayY(single, entry), yAxis, bottom, top)}
+                  cx={project({
+                    coordinate: single.x,
+                    projection: xProjection,
+                  })}
+                  cy={project({
+                    coordinate: getDisplayY(single, entry),
+                    projection: yProjection,
+                  })}
                   r="4"
                   fill={entry.color}
                 />
@@ -407,13 +402,22 @@ export function SimulationChart({
                   d={d}
                   fill="none"
                   stroke={entry.color}
-                  strokeWidth={pane.data.kind === "eye" ? 1 : 1.6}
-                  opacity={pane.data.kind === "eye" ? 0.22 : 1}
+                  strokeWidth={pane.simulationResult.kind === "eye" ? 1 : 1.6}
+                  opacity={pane.simulationResult.kind === "eye" ? 0.22 : 1}
                   vectorEffect="non-scaling-stroke"
                 />
               ),
             )}
-            {allowCursor && cursorX !== null && cursor(cursorX)}
+            {allowCursor && cursorX !== null && (
+              <SimulationCursor
+                cursorX={cursorX}
+                series={series}
+                xProjection={xProjection}
+                yProjection={yProjection}
+                top={top}
+                bottom={bottom}
+              />
+            )}
           </g>
         </svg>
         {series.length === 0 && (

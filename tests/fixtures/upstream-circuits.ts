@@ -1,8 +1,8 @@
 import type { CircuitJson } from "circuit-json"
+import { createLargeCircuit } from "../../examples/data/circuit-to-svg/large-recording"
 import multiProbeResults from "../../examples/data/circuit-to-svg/multi-probe.json" with {
   type: "json",
 }
-import { createLargeCircuit } from "../../examples/data/circuit-to-svg/large-recording"
 import * as analysis from "../../examples/data/circuit-to-svg/non-transient"
 import * as transient from "../../examples/data/circuit-to-svg/transient"
 

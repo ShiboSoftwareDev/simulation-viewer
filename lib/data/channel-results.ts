@@ -4,11 +4,12 @@ import type {
   SimulationPcbDriverReceiverChannel,
   SimulationSignalWaveformResult,
 } from "circuit-json"
-import { SERIES_COLORS, pairSamples } from "./prepare-simulation-data"
+import { SERIES_COLORS, pairSamples } from "./get-simulation-result"
 import type {
   Sample,
+  SimulationChannelId,
   SimulationCircuitJson,
-  SimulationData,
+  SimulationResult,
   SimulationSeries,
 } from "./types"
 
@@ -30,7 +31,10 @@ function getChannelWaveforms(
       element.type === "simulation_pcb_driver_receiver_channel" &&
       element.simulation_pcb_transient_channel_simulation_id === simulationId,
   )
-  const channelMap = new Map(
+  const channelMap = new Map<
+    SimulationChannelId,
+    SimulationPcbDriverReceiverChannel
+  >(
     channels.map((channel) => [
       channel.simulation_pcb_driver_receiver_channel_id,
       channel,
@@ -51,13 +55,13 @@ function getChannelWaveforms(
   })
 }
 
-export function prepareChannelData({
+export function getChannelSimulationResult({
   circuitJson,
   simulationId,
 }: {
   circuitJson: SimulationCircuitJson
   simulationId: string
-}): SimulationData {
+}): SimulationResult {
   const simulation = circuitJson.find(
     (element) =>
       element.type === "simulation_pcb_transient_channel_simulation" &&
@@ -70,15 +74,15 @@ export function prepareChannelData({
     throw new Error(`Channel simulation "${simulationId}" was not found`)
   const series = getChannelWaveforms(circuitJson, simulationId).map(
     ({ channel, waveform }, index): SimulationSeries => {
-      const points = pairSamples(
-        waveform.timestamps_ms,
-        waveform.voltage_levels,
-        waveform.simulation_signal_waveform_result_id,
-      )
+      const points = pairSamples({
+        coordinates: waveform.timestamps_ms,
+        measurements: waveform.voltage_levels,
+        resultId: waveform.simulation_signal_waveform_result_id,
+      })
       assertIncreasing(points, waveform.simulation_signal_waveform_result_id)
       return {
         id: waveform.simulation_signal_waveform_result_id,
-        label: `${channel.name} · ${getEndpointPort(channel.driver) === waveform.source_port_id ? "driver" : `receiver ${waveform.source_port_id}`}`,
+        label: `${channel.name} · ${getEndpointPort(channel.driver) === waveform.source_port_id ? "driver" : `receiver ${channel.receivers.findIndex((receiver) => getEndpointPort(receiver) === waveform.source_port_id) + 1}`}`,
         points,
         quantity: "voltage",
         unit: "V",
@@ -160,7 +164,12 @@ export function foldEyeWindows(
     const end = Math.min(last.x, originMs + (windowIndex + 2) * unitIntervalMs)
     while (cursor + 1 < points.length && points[cursor + 1]!.x <= start)
       cursor++
-    const window: Sample[] = [{ x: 0, y: interpolate(points, cursor, start) }]
+    const window: Sample[] = [
+      {
+        x: 0,
+        y: interpolateEyeBoundary({ points: points, index: cursor, x: start }),
+      },
+    ]
     let index = cursor + 1
     while (index < points.length && points[index]!.x < end) {
       window.push({ x: points[index]!.x - start, y: points[index]!.y })
@@ -168,31 +177,39 @@ export function foldEyeWindows(
     }
     window.push({
       x: 2 * unitIntervalMs,
-      y: interpolate(points, Math.max(0, index - 1), end),
+      y: interpolateEyeBoundary({
+        points: points,
+        index: Math.max(0, index - 1),
+        x: end,
+      }),
     })
     windows.push(window)
   }
   return windows
 }
 
-function interpolate(
-  points: readonly Sample[],
-  index: number,
-  x: number,
-): number {
+function interpolateEyeBoundary({
+  points,
+  index,
+  x,
+}: {
+  points: readonly Sample[]
+  index: number
+  x: number
+}): number {
   const left = points[index]!
   const right = points[index + 1]
   if (!right || x === left.x) return left.y
   return left.y + (right.y - left.y) * ((x - left.x) / (right.x - left.x))
 }
 
-export function prepareEyeDiagramData({
+export function getEyeDiagramResult({
   circuitJson,
   eyeDiagramId,
 }: {
   circuitJson: SimulationCircuitJson
   eyeDiagramId: string
-}): SimulationData {
+}): SimulationResult {
   const eye = circuitJson.find(
     (element): element is SimulationEyeDiagram =>
       element.type === "simulation_eye_diagram" &&
@@ -259,11 +276,11 @@ export function prepareEyeDiagramData({
   }
   const series = recordings.map(
     ({ channel, waveform }, index): SimulationSeries => {
-      const points = pairSamples(
-        waveform.timestamps_ms,
-        waveform.voltage_levels,
-        waveform.simulation_signal_waveform_result_id,
-      )
+      const points = pairSamples({
+        coordinates: waveform.timestamps_ms,
+        measurements: waveform.voltage_levels,
+        resultId: waveform.simulation_signal_waveform_result_id,
+      })
       if (!Number.isFinite(channel.bit_rate_bps) || channel.bit_rate_bps <= 0)
         throw new Error(`Channel "${channel.name}" has an invalid bit rate`)
       const unitIntervalMs = 1000 / channel.bit_rate_bps
@@ -275,7 +292,7 @@ export function prepareEyeDiagramData({
       })
       return {
         id: waveform.simulation_signal_waveform_result_id,
-        label: `${channel.name} · ${waveform.source_port_id}`,
+        label: `${channel.name} · receiver ${channel.receivers.findIndex((receiver) => getEndpointPort(receiver) === waveform.source_port_id) + 1}`,
         points,
         windows,
         quantity: "voltage",

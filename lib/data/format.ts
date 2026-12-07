@@ -31,12 +31,13 @@ export function getDisplayUnit(
   }
 }
 
-export function formatNumber(value: number): string {
-  if (Object.is(value, -0) || Math.abs(value) < Number.MIN_VALUE) return "0"
-  return Number(value.toPrecision(12)).toString()
+export function formatNumber(magnitude: number): string {
+  if (Object.is(magnitude, -0) || Math.abs(magnitude) < Number.MIN_VALUE)
+    return "0"
+  return Number(magnitude.toPrecision(12)).toString()
 }
 
-export function formatValue(value: number, unit: string): string {
-  const display = getDisplayUnit(value, unit)
-  return `${formatNumber(value * display.factor)}${display.unit ? ` ${display.unit}` : ""}`
+export function formatMeasurement(magnitude: number, unit: string): string {
+  const display = getDisplayUnit(magnitude, unit)
+  return `${formatNumber(magnitude * display.factor)}${display.unit ? ` ${display.unit}` : ""}`
 }

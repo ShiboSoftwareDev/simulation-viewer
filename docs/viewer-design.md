@@ -24,6 +24,6 @@ Eye plots omit the sample cursor because overlaid windows have ambiguous absolut
 
 ## Cosmos examples
 
-Every example is a `.fixture.tsx` file. The 23 analog fixtures preserve the [upstream inputs](../examples/data/README.md). Interaction fixtures separately demonstrate controlled selection, multiple embedded viewers, file input, CSV export, and a narrow host. Appearance and state fixtures exercise the corresponding component props.
+Every example is a `.fixture.tsx` file. The 25 analog fixtures preserve the [upstream inputs](../examples/data/README.md). Interaction fixtures separately demonstrate controlled selection, multiple embedded viewers, file input, CSV export, and a narrow host. Appearance and state fixtures exercise the corresponding component props.
 
 Styles are scoped to `.simv`. Hosts can override CSS variables such as `--simv-bg`, `--simv-text`, `--simv-muted`, and `--simv-grid` through `containerStyle` or a custom class.

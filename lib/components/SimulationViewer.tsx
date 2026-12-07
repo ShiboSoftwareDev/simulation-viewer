@@ -1,13 +1,16 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react"
-import { prepareChannelData, prepareEyeDiagramData } from "../data/channel-data"
+import {
+  getChannelSimulationResult,
+  getEyeDiagramResult,
+} from "../data/channel-results"
 import {
   getSimulationOptions,
-  prepareSimulationData,
-} from "../data/prepare-simulation-data"
+  getSimulationResult,
+} from "../data/get-simulation-result"
 import type {
   AcSweepView,
   SimulationCircuitJson,
-  SimulationData,
+  SimulationResult,
 } from "../data/types"
 import { SimulationResults } from "./SimulationResults"
 import { styles } from "./simulation-viewer-styles"
@@ -19,8 +22,8 @@ export interface SimulationViewerProps {
   onSimulationChange?: (simulationExperimentId: string) => void
   acSweepView?: AcSweepDisplay
   onAcSweepViewChange?: (view: AcSweepDisplay) => void
-  showControls?: boolean
-  showGrid?: boolean
+  hideControls?: boolean
+  hideGrid?: boolean
   eyeDiagramId?: string
   onEyeDiagramChange?: (eyeDiagramId: string) => void
   isLoading?: boolean
@@ -30,13 +33,11 @@ export interface SimulationViewerProps {
   plotHeight?: number
   className?: string
   containerStyle?: CSSProperties
-  /** @deprecated The standalone viewer always displays graphs without a schematic. */
-  hideSchematic?: boolean
 }
 
 type RenderResult =
-  | { models: SimulationData[]; error?: never }
-  | { error: string; models?: never }
+  | { simulationResults: SimulationResult[]; error?: never }
+  | { error: string; simulationResults?: never }
 
 export function SimulationViewer({
   circuitJson,
@@ -44,8 +45,8 @@ export function SimulationViewer({
   onSimulationChange,
   acSweepView: controlledAcView,
   onAcSweepViewChange,
-  showControls = true,
-  showGrid = true,
+  hideControls = false,
+  hideGrid = false,
   eyeDiagramId,
   onEyeDiagramChange,
   isLoading = false,
@@ -88,30 +89,30 @@ export function SimulationViewer({
         throw new Error(
           `Eye diagram "${eyeId}" was not found in simulation "${activeId}"`,
         )
-      const data = eyeId
-        ? prepareEyeDiagramData({ circuitJson, eyeDiagramId: eyeId })
+      const simulationResult = eyeId
+        ? getEyeDiagramResult({ circuitJson, eyeDiagramId: eyeId })
         : active.kind === "channel"
-          ? prepareChannelData({ circuitJson, simulationId: activeId })
-          : prepareSimulationData({
+          ? getChannelSimulationResult({ circuitJson, simulationId: activeId })
+          : getSimulationResult({
               circuitJson,
               simulationExperimentId: activeId,
               acSweepView: acView === "both" ? "magnitude" : acView,
             })
-      const models = [data]
-      if (data.kind === "ac-sweep" && acView === "both")
-        models.push(
-          prepareSimulationData({
+      const simulationResults = [simulationResult]
+      if (simulationResult.kind === "ac_sweep" && acView === "both")
+        simulationResults.push(
+          getSimulationResult({
             circuitJson,
             simulationExperimentId: activeId,
             acSweepView: "phase",
           }),
         )
-      return { models }
+      return { simulationResults }
     } catch (cause) {
       return { error: cause instanceof Error ? cause.message : String(cause) }
     }
   }, [circuitJson, activeId, active, eyeId, acView, isLoading, error])
-  const data = result?.models?.[0]
+  const simulationResult = result?.simulationResults?.[0]
   const renderError = error ?? result?.error
   const selectors = active && (
     <>
@@ -158,7 +159,7 @@ export function SimulationViewer({
           ))}
         </select>
       )}
-      {data?.kind === "ac-sweep" && (
+      {simulationResult?.kind === "ac_sweep" && (
         <select
           className="simv-ac-view"
           aria-label="AC view"
@@ -196,11 +197,11 @@ export function SimulationViewer({
       </Message>
     )
   else if (
-    !data ||
-    (!data.series.some((series) =>
+    !simulationResult ||
+    (!simulationResult.series.some((series) =>
       (series.windows ?? [series.points]).some((points) => points.length > 0),
     ) &&
-      data.operatingPoints.length === 0)
+      simulationResult.operatingPoints.length === 0)
   )
     message = (
       <Message title="No recorded results">
@@ -216,19 +217,19 @@ export function SimulationViewer({
       aria-busy={isLoading}
     >
       <style>{styles}</style>
-      {showControls &&
+      {!hideControls &&
         active &&
         (options.length > 1 ||
           active.eyes.length > 0 ||
-          data?.kind === "ac-sweep") && (
+          simulationResult?.kind === "ac_sweep") && (
           <div className="simv-selectors">{selectors}</div>
         )}
       {message ?? (
         <SimulationResults
           key={`${activeId}:${eyeId}`}
-          models={result!.models!}
+          simulationResults={result!.simulationResults!}
           plotHeight={plotHeight}
-          showGrid={showGrid}
+          showGrid={!hideGrid}
         />
       )}
     </div>

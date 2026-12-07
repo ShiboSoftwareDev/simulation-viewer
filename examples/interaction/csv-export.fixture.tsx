@@ -1,16 +1,18 @@
 import { createLargeCircuit } from "examples/data/circuit-to-svg/large-recording"
-import { SimulationViewer, prepareSimulationData, toSimulationCsv } from "lib"
+import { SimulationViewer, getSimulationResult, toSimulationCsv } from "lib"
 import { useMemo } from "react"
 
 export default function CsvExportFixture() {
   const circuitJson = useMemo(createLargeCircuit, [])
   const download = () => {
-    const data = prepareSimulationData({
+    const simulationResult = getSimulationResult({
       circuitJson,
       simulationExperimentId: "saved_waveform",
     })
     const url = URL.createObjectURL(
-      new Blob([toSimulationCsv(data)], { type: "text/csv;charset=utf-8" }),
+      new Blob([toSimulationCsv(simulationResult)], {
+        type: "text/csv;charset=utf-8",
+      }),
     )
     const link = document.createElement("a")
     link.href = url

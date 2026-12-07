@@ -3,7 +3,17 @@
 import type {
   CircuitJson,
   AnyCircuitElement as CircuitJsonWithSimulation,
+  SimulationTransientCurrentGraph,
+  SimulationTransientVoltageGraph,
 } from "circuit-json"
+
+type LegacyTransientGraph = (
+  | SimulationTransientCurrentGraph
+  | SimulationTransientVoltageGraph
+) & {
+  source_probe_id: string
+  source_probe_name: string
+}
 
 // tests/sim/simulation-graph.test.ts: circuitJson
 export const voltageTransientCircuit: CircuitJson = (() => {
@@ -336,7 +346,7 @@ function createScopeDisplayCircuit(
             channelNumber / 1000,
             channelNumber / 1000 + 0.0001,
           ],
-        } as unknown as CircuitJsonWithSimulation,
+        } satisfies LegacyTransientGraph,
         {
           type: "simulation_oscilloscope_trace",
           simulation_oscilloscope_trace_id: `scope-trace-ch${channelNumber}`,
@@ -374,7 +384,7 @@ function createScopeDisplayCircuit(
           channelNumber,
           channelNumber + 0.1,
         ],
-      } as unknown as CircuitJsonWithSimulation,
+      } satisfies LegacyTransientGraph,
       {
         type: "simulation_oscilloscope_trace",
         simulation_oscilloscope_trace_id: `scope-trace-ch${channelNumber}`,

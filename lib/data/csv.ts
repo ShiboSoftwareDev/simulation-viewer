@@ -1,34 +1,38 @@
-import type { SimulationData } from "./types"
+import type { SimulationResult } from "./types"
 
-const cell = (value: string | number): string => {
-  const text = String(value)
+const cell = (column: string | number): string => {
+  const text = String(column)
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
 /** Export the original samples, never the reduced SVG geometry or scope divisions. */
-export function toSimulationCsv(data: SimulationData): string {
-  const rows: (string | number)[][] = data.operatingPoints.length
+export function toSimulationCsv(simulationResult: SimulationResult): string {
+  const rows: (string | number)[][] = simulationResult.operatingPoints.length
     ? [
         ["signal", "value", "unit"],
-        ...data.operatingPoints.map((point) => [
+        ...simulationResult.operatingPoints.map((point) => [
           point.label,
-          point.value,
+          point.reading,
           point.unit,
         ]),
       ]
     : [
         [
           "signal",
-          data.kind === "eye" ? "Recorded time" : data.xAxis.label,
+          simulationResult.kind === "eye"
+            ? "Recorded time"
+            : simulationResult.xAxis.label,
           "x_unit",
           "value",
           "unit",
         ],
-        ...data.series.flatMap((series) =>
+        ...simulationResult.series.flatMap((series) =>
           series.points.map((point) => [
             series.label,
             point.x,
-            data.kind === "eye" ? "ms" : data.xAxis.unit,
+            simulationResult.kind === "eye"
+              ? "ms"
+              : simulationResult.xAxis.unit,
             point.y,
             series.unit,
           ]),

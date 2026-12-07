@@ -21,19 +21,20 @@ import {
   parameterTransientCircuitJson,
 } from "../examples/data/circuit-to-svg/non-transient"
 import { mixedScopeCircuit as scopeCircuit } from "../examples/data/circuit-to-svg/transient"
-import { findNearestSample } from "../lib/components/SimulationChart"
 import {
   buildAxis,
+  createAxisProjection,
   foldEyeWindows,
-  formatValue,
+  formatMeasurement,
+  getChannelSimulationResult,
   getDisplayY,
+  getEyeDiagramResult,
   getSimulationOptions,
-  prepareChannelData,
-  prepareEyeDiagramData,
-  prepareSimulationData,
+  getSimulationResult,
   project,
   reduceSamples,
 } from "../lib/data"
+import { findNearestSample } from "../lib/utils/measurements"
 
 const transientVoltageGraph = transientCircuit.find(
   (record): record is SimulationTransientVoltageGraph =>
@@ -49,7 +50,7 @@ test("reads adaptive transient timestamps and keeps voltage/current in physical 
       voltage_levels: [0, 1, 3.3],
     },
   ]
-  const result = prepareSimulationData({
+  const result = getSimulationResult({
     circuitJson: circuit,
     simulationExperimentId: "exp-mixed-test",
   })
@@ -60,7 +61,7 @@ test("reads adaptive transient timestamps and keeps voltage/current in physical 
   ])
   expect(result.xAxis.unit).toBe("ms")
   expect(
-    prepareSimulationData({
+    getSimulationResult({
       circuitJson: transientCircuit,
       simulationExperimentId: "exp-mixed-test",
     }).series.map((series) => series.unit),
@@ -82,29 +83,32 @@ for (const [name, circuit] of Object.entries({
   test(`accepts existing circuit-to-svg fixture: ${name}`, () => {
     const before = structuredClone(circuit)
     const option = getSimulationOptions(circuit)[0]!
-    const data = prepareSimulationData({
+    const simulationResult = getSimulationResult({
       circuitJson: circuit,
       simulationExperimentId: option.id,
     })
-    expect(data.series.length + data.operatingPoints.length > 0).toBeTruthy()
+    expect(
+      simulationResult.series.length + simulationResult.operatingPoints.length >
+        0,
+    ).toBeTruthy()
     expect(circuit, "preparing results must not mutate saved data").toEqual(
       before,
     )
     if (name.startsWith("parameter"))
       expect(
-        [...data.series, ...data.operatingPoints].every((entry) =>
-          entry.label.includes("Ω"),
+        [...simulationResult.series, ...simulationResult.operatingPoints].every(
+          (entry) => entry.label.includes("Ω"),
         ),
       ).toBeTruthy()
   })
 }
 
 test("AC magnitude, phase and logarithmic x retain the actual frequency values", () => {
-  const magnitude = prepareSimulationData({
+  const magnitude = getSimulationResult({
     circuitJson: acDecadeSweepCircuitJson,
     simulationExperimentId: "simulation_experiment_ac_decade_sweep",
   })
-  const phase = prepareSimulationData({
+  const phase = getSimulationResult({
     circuitJson: acDecadeSweepCircuitJson,
     simulationExperimentId: magnitude.id,
     acSweepView: "phase",
@@ -120,7 +124,12 @@ test("AC magnitude, phase and logarithmic x retain the actual frequency values",
   ).toBeTruthy()
   expect(phase.series[0]!.unit).toBe("°")
   const axis = buildAxis([10, 100, 1000], { scale: "log" })
-  expect(project(100, axis, 0, 100)).toBe(50)
+  expect(
+    project({
+      coordinate: 100,
+      projection: createAxisProjection({ axis, startPx: 0, endPx: 100 }),
+    }),
+  ).toBe(50)
 })
 
 test("zero-Hz log samples produce a visible warning without changing the recording", () => {
@@ -137,7 +146,7 @@ test("zero-Hz log samples produce a visible warning without changing the recordi
         }
       : entry,
   )
-  const result = prepareSimulationData({
+  const result = getSimulationResult({
     circuitJson: circuit,
     simulationExperimentId: "simulation_experiment_ac_decade_sweep",
   })
@@ -153,7 +162,7 @@ test("operating-point records do not suppress transient waveforms in a mixed exp
   const bias = biasCircuit
     .filter((entry) => entry.type !== "simulation_experiment")
     .map((entry) => ({ ...entry, simulation_experiment_id: "exp-mixed-test" }))
-  const result = prepareSimulationData({
+  const result = getSimulationResult({
     circuitJson: [...transientCircuit, ...bias],
     simulationExperimentId: "exp-mixed-test",
   })
@@ -163,12 +172,12 @@ test("operating-point records do not suppress transient waveforms in a mixed exp
 })
 
 test("scope divisions transform display values while keeping raw measurements", () => {
-  const data = prepareSimulationData({
+  const simulationResult = getSimulationResult({
     circuitJson: scopeCircuit,
     simulationExperimentId: "exp-mixed-display-test",
   })
-  const output = data.series[0]!
-  const load = data.series[1]!
+  const output = simulationResult.series[0]!
+  const load = simulationResult.series[1]!
   expect(output.label).toBe("Vo")
   expect(
     Math.abs(getDisplayY({ x: 0, y: 3.27 }, output) - 3) < 1e-10,
@@ -193,16 +202,16 @@ test("probe names and colors resolve without importing a renderer", () => {
       color: "#123456",
     },
   ]
-  const data = prepareSimulationData({
+  const simulationResult = getSimulationResult({
     circuitJson: circuit,
     simulationExperimentId: "exp-mixed-test",
   })
-  expect(data.series[0]!.label).toBe("V(Output rail)")
-  expect(data.series[0]!.color).toBe("#123456")
+  expect(simulationResult.series[0]!.label).toBe("V(Output rail)")
+  expect(simulationResult.series[0]!.color).toBe("#123456")
 })
 
 test("200,001 samples render without argument spreading and retain isolated extrema", () => {
-  const result = prepareSimulationData({
+  const result = getSimulationResult({
     circuitJson: createLargeCircuit(),
     simulationExperimentId: "saved_waveform",
   })
@@ -224,10 +233,10 @@ test("200,001 samples render without argument spreading and retain isolated extr
 })
 
 test("nanoamp values and a narrow nonzero axis keep distinct labels", () => {
-  expect(formatValue(2e-9, "A")).toBe("2 nA")
-  expect(formatValue(0.000001, "ms")).toBe("1 ns")
+  expect(formatMeasurement(2e-9, "A")).toBe("2 nA")
+  expect(formatMeasurement(0.000001, "ms")).toBe("1 ns")
   const axis = buildAxis([1, 1 + 1e-9])
-  const labels = axis.ticks.map((tick) => formatValue(tick, "V"))
+  const labels = axis.ticks.map((tick) => formatMeasurement(tick, "V"))
   expect(new Set(labels).size).toBe(labels.length)
   expect(axis.ticks.length > 1).toBeTruthy()
 })
@@ -238,7 +247,7 @@ test("descending DC sweeps retain order and cursor lookup finds nearest raw samp
       ? { ...entry, sweep_values: [5, 3, 0], voltage_levels: [3.3, 3, 0] }
       : entry,
   )
-  const points = prepareSimulationData({
+  const points = getSimulationResult({
     circuitJson: circuit,
     simulationExperimentId: "simulation_experiment_dc_voltage_sweep",
   }).series[0]!.points
@@ -249,13 +258,13 @@ test("descending DC sweeps retain order and cursor lookup finds nearest raw samp
 test("empty data, missing simulations and malformed samples remain distinguishable", () => {
   expect(getSimulationOptions([])).toEqual([])
   expect(
-    prepareSimulationData({
+    getSimulationResult({
       circuitJson: [transientCircuit[0]!],
       simulationExperimentId: "exp-mixed-test",
     }).series.length,
   ).toBe(0)
   expect(() =>
-    prepareSimulationData({
+    getSimulationResult({
       circuitJson: [],
       simulationExperimentId: "missing",
     }),
@@ -271,7 +280,7 @@ test("empty data, missing simulations and malformed samples remain distinguishab
       { ...transientVoltageGraph, ...patch },
     ]
     expect(() =>
-      prepareSimulationData({
+      getSimulationResult({
         circuitJson: circuit,
         simulationExperimentId: "exp-mixed-test",
       }),
@@ -290,7 +299,7 @@ test("nonfinite complex inputs are rejected even when atan2 would produce a fini
       : entry,
   )
   expect(() =>
-    prepareSimulationData({
+    getSimulationResult({
       circuitJson: circuit,
       simulationExperimentId: "simulation_experiment_ac_decade_sweep",
       acSweepView: "phase",
@@ -360,12 +369,12 @@ test("published channel and eye records resolve receivers and preserve the recor
   expect(getSimulationOptions(channelCircuit)[0]!.eyes[0]!.id).toBe(
     "receiver-eye",
   )
-  const data = prepareChannelData({
+  const simulationResult = getChannelSimulationResult({
     circuitJson: channelCircuit,
     simulationId: "channel-sim",
   })
-  expect(data.series[0]!.points.length).toBe(2001)
-  const eye = prepareEyeDiagramData({
+  expect(simulationResult.series[0]!.points.length).toBe(2001)
+  const eye = getEyeDiagramResult({
     circuitJson: channelCircuit,
     eyeDiagramId: "receiver-eye",
   })
@@ -382,13 +391,13 @@ test("idle channels are skipped; switching literal patterns remain eligible for 
         : entry,
     )
   expect(
-    prepareEyeDiagramData({
+    getEyeDiagramResult({
       circuitJson: withPattern("0000"),
       eyeDiagramId: "receiver-eye",
     }).series.length,
   ).toBe(0)
   expect(
-    prepareEyeDiagramData({
+    getEyeDiagramResult({
       circuitJson: withPattern("1010"),
       eyeDiagramId: "receiver-eye",
     }).series.length,
@@ -397,7 +406,7 @@ test("idle channels are skipped; switching literal patterns remain eligible for 
 
 test("missing receiver recordings or invalid eye references fail explicitly", () => {
   expect(() =>
-    prepareEyeDiagramData({
+    getEyeDiagramResult({
       circuitJson: channelCircuit.filter(
         (entry) => entry.type !== "simulation_signal_waveform_result",
       ),
@@ -405,7 +414,7 @@ test("missing receiver recordings or invalid eye references fail explicitly", ()
     }),
   ).toThrow(/missing a receiver recording/)
   expect(() =>
-    prepareEyeDiagramData({
+    getEyeDiagramResult({
       circuitJson: channelCircuit.map((entry) =>
         entry.type === "simulation_eye_diagram"
           ? {
@@ -418,7 +427,7 @@ test("missing receiver recordings or invalid eye references fail explicitly", ()
     }),
   ).toThrow(/missing channel/)
   expect(() =>
-    prepareChannelData({
+    getChannelSimulationResult({
       circuitJson: channelCircuit.map((entry) =>
         entry.type === "simulation_signal_waveform_result"
           ? { ...entry, source_port_id: "unknown" }

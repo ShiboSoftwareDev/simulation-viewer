@@ -9,8 +9,8 @@ import {
   SimulationViewer,
   getResultId,
   getSimulationOptions,
+  getSimulationResult,
   isAnalysisResult,
-  prepareSimulationData,
 } from "../lib"
 import { upstreamCases } from "./fixtures/upstream-circuits"
 
@@ -20,13 +20,17 @@ for (const fixture of upstreamCases) {
     const before = JSON.stringify(circuitJson)
     const option = getSimulationOptions(circuitJson)[0]!
     for (const view of ["magnitude", "phase"] as const) {
-      const data = prepareSimulationData({
+      const simulationResult = getSimulationResult({
         circuitJson,
         simulationExperimentId: option.id,
         acSweepView: view,
       })
-      expect(data.series.length + data.operatingPoints.length > 0).toBeTruthy()
-      for (const series of data.series) {
+      expect(
+        simulationResult.series.length +
+          simulationResult.operatingPoints.length >
+          0,
+      ).toBeTruthy()
+      for (const series of simulationResult.series) {
         const raw = circuitJson.find(
           (record) =>
             isAnalysisResult(record) && getResultId(record) === series.id,
@@ -49,7 +53,7 @@ for (const fixture of upstreamCases) {
           ),
         ).toBeTruthy()
       }
-      if (data.kind !== "ac-sweep") break
+      if (simulationResult.kind !== "ac_sweep") break
     }
     const html = renderToStaticMarkup(
       <SimulationViewer circuitJson={circuitJson} />,
@@ -61,20 +65,20 @@ for (const fixture of upstreamCases) {
 }
 
 test("ported edge-case fixtures retain the upstream clock, spikes and scope transform", () => {
-  const start = prepareSimulationData({
+  const start = getSimulationResult({
     circuitJson: nonzeroStartCircuit,
     simulationExperimentId: "exp_start_time",
   })
   expect(start.series[0]!.points[0]!.x).toBe(0.69758)
   expect(start.series[0]!.points.at(-1)!.x).toBe(0.71556)
-  const large = prepareSimulationData({
+  const large = getSimulationResult({
     circuitJson: createLargeCircuit(),
     simulationExperimentId: "saved_waveform",
   })
   expect(large.series[0]!.points.length).toBe(200001)
   expect(large.series[0]!.points[90000]!.y).toBe(-2)
   expect(large.series[0]!.points[150000]!.y).toBe(7)
-  const scope = prepareSimulationData({
+  const scope = getSimulationResult({
     circuitJson: scopeCircuit,
     simulationExperimentId: "exp-probe-display-test",
   })

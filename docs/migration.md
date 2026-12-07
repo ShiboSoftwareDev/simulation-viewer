@@ -1,6 +1,6 @@
 # Migration to tscircuit
 
-The repository and package currently belong to ShiboSoftwareDev. No upstream integration or npm publication is part of this initial implementation.
+The repository and package currently belong to ShiboSoftwareDev. The implementation is reviewed in [simulation-viewer #1](https://github.com/ShiboSoftwareDev/simulation-viewer/pull/1). [Runframe #6597](https://github.com/tscircuit/runframe/pull/6597) is a separate evaluation integration, pinned to a prebuilt GitHub prerelease. The final package name and release must be settled before merging the integration.
 
 ## Ownership boundaries
 
@@ -42,9 +42,9 @@ import { SimulationViewer } from "@tscircuit/simulation-viewer"
 
 The `@tscircuit` name above is the intended future name, not an existing release from this repository. During evaluation, use the `@shibosoftwaredev` packed package name instead.
 
-The host owns the surrounding border, tabs, application title, and export actions. Use `showControls={false}` when it also owns result selection, and pass `simulationExperimentId`, `eyeDiagramId`, and `acSweepView` as appropriate. `showGrid` controls grid visibility. The viewer uses a single light appearance. `toSimulationCsv` is a headless helper for host export actions.
+The host owns the surrounding border, tabs, application title, and export actions. Use `hideControls` when it also owns result selection, and pass `simulationExperimentId`, `eyeDiagramId`, and `acSweepView` as appropriate. `hideGrid` hides plot grid lines. The viewer uses a single light appearance. `toSimulationCsv` is a headless helper for host export actions.
 
-The simulation tab now shows results only. If a host also needs the circuit, compose its existing `SchematicViewer` in a separate pane, with navigation restricted to that pane. Retire the `hideSchematicInAnalogSimulation` setting after callers migrate. The compatibility component alias and ignored `hideSchematic` prop ease the initial import change. Schematic-specific `colorOverrides` are not a viewer prop; use scoped chart CSS variables for styling.
+The Runframe simulation tab uses the standalone results viewer by default. Explicit `hideSchematicInAnalogSimulation={false}` retains the previous combined schematic/graph renderer in the host; the standalone package has no schematic renderer or ignored compatibility props. Hosts can also compose their existing `SchematicViewer` in a separate pane. Schematic-specific `colorOverrides` are not a viewer prop; use scoped chart CSS variables for styling.
 
 Check loading/error behavior, experiment selection, layout at narrow widths, and large recordings in the actual host before deleting the old component. Passing the Cosmos fixtures does not establish that Runframe/Desktop migration is complete.
 

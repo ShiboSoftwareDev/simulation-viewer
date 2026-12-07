@@ -1,3 +1,11 @@
+import {
+  type Matrix,
+  applyToPoint,
+  compose,
+  inverse,
+  scale,
+  translate,
+} from "transformation-matrix"
 import type { Sample } from "./types"
 
 export interface Axis {
@@ -8,21 +16,21 @@ export interface Axis {
 }
 
 export function buildAxis(
-  values: Iterable<number>,
+  coordinates: Iterable<number>,
   {
     scale = "linear",
-    padding = true,
-  }: { scale?: "linear" | "log"; padding?: boolean } = {},
+    disablePadding = false,
+  }: { scale?: "linear" | "log"; disablePadding?: boolean } = {},
 ): Axis {
   let min = Infinity
   let max = -Infinity
-  for (const value of values) {
-    if (!Number.isFinite(value) || (scale === "log" && value <= 0))
+  for (const coordinate of coordinates) {
+    if (!Number.isFinite(coordinate) || (scale === "log" && coordinate <= 0))
       throw new Error(
         "Axis values must be finite and positive on logarithmic axes",
       )
-    min = Math.min(min, value)
-    max = Math.max(max, value)
+    min = Math.min(min, coordinate)
+    max = Math.max(max, coordinate)
   }
   if (min === Infinity)
     return { min: 0, max: 1, ticks: [0, 0.25, 0.5, 0.75, 1], scale: "linear" }
@@ -46,7 +54,7 @@ export function buildAxis(
   }
   const span = max - min
   const extra =
-    span === 0 ? Math.abs(min) * 0.05 || 1 : padding ? span * 0.06 : 0
+    span === 0 ? Math.abs(min) * 0.05 || 1 : disablePadding ? 0 : span * 0.06
   min -= extra
   max += extra
   const rawStep = (max - min) / 5
@@ -64,20 +72,53 @@ export function buildAxis(
   return { min, max, ticks, scale }
 }
 
-export function project(
-  value: number,
-  axis: Axis,
-  start: number,
-  end: number,
-): number {
-  const transform =
-    axis.scale === "log" ? Math.log10 : (input: number): number => input
-  return (
-    start +
-    ((transform(value) - transform(axis.min)) /
-      (transform(axis.max) - transform(axis.min))) *
-      (end - start)
+export interface AxisProjection {
+  axis: Axis
+  axisToSvg: Matrix
+  svgToAxis: Matrix
+}
+
+export function createAxisProjection({
+  axis,
+  startPx,
+  endPx,
+}: {
+  axis: Axis
+  startPx: number
+  endPx: number
+}): AxisProjection {
+  const min = axis.scale === "log" ? Math.log10(axis.min) : axis.min
+  const max = axis.scale === "log" ? Math.log10(axis.max) : axis.max
+  const axisToSvg = compose(
+    translate(startPx, 0),
+    scale(endPx - startPx, 1),
+    inverse(compose(translate(min, 0), scale(max - min, 1))),
   )
+  return { axis, axisToSvg, svgToAxis: inverse(axisToSvg) }
+}
+
+export function project({
+  coordinate,
+  projection,
+}: {
+  coordinate: number
+  projection: AxisProjection
+}): number {
+  return applyToPoint(projection.axisToSvg, {
+    x: projection.axis.scale === "log" ? Math.log10(coordinate) : coordinate,
+    y: 0,
+  }).x
+}
+
+export function unproject({
+  pixel,
+  projection,
+}: {
+  pixel: number
+  projection: AxisProjection
+}): number {
+  const coordinate = applyToPoint(projection.svgToAxis, { x: pixel, y: 0 }).x
+  return projection.axis.scale === "log" ? 10 ** coordinate : coordinate
 }
 
 /** Reduce display geometry only; keep each bucket's extrema in sample order. */

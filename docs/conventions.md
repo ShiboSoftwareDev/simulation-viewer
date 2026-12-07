@@ -2,6 +2,8 @@
 
 This repository follows the development setup of existing tscircuit packages:
 
+The [tscircuit code guide](https://github.com/tscircuit/handbook/blob/main/guides/code.md) governs naming, function parameters, module boundaries, and coordinate transforms. The [API guide](https://github.com/tscircuit/handbook/blob/main/guides/api-design.md) governs optional flags and flat component props. Plot projections use `transformation-matrix`; cursor state lives in a separate reducer rather than nested component helpers.
+
 | Reference | Conventions used here |
 | --- | --- |
 | [schematic-viewer](https://github.com/tscircuit/schematic-viewer) | `lib/`, `examples/`, Cosmos fixtures/decorator, tsup package builds, Biome, Bun checks, packed-package validation. |
@@ -20,5 +22,7 @@ This repository follows the development setup of existing tscircuit packages:
 - `scripts/test-package.ts`: packed-package ESM, SSR, headless import, and consumer type checks.
 
 `bun start` runs Cosmos. `bun run build` builds the npm package; `bun run build:site` exports Cosmos. Dependencies are pinned through `bun.lock`; CI uses frozen installs.
+
+The [bootstrap guide](https://github.com/tscircuit/handbook/blob/main/guides/bootstrapping-repos.md) also describes source-only packages and disabling lockfiles as general defaults. This repository retains its existing frozen Bun installs and compiled ESM/declarations so Node, SSR, and non-Bun consumers can use the package. Those consumer paths are checked against the packed archive.
 
 The viewer does not import fixture code, Cosmos, or `circuit-to-svg`. Host-specific controls stay in their own fixtures.

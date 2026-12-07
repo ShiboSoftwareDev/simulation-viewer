@@ -25,10 +25,10 @@ export default function FileInputFixture() {
             const file = event.target.files?.[0]
             if (!file) return
             try {
-              const data: unknown = JSON.parse(await file.text())
+              const simulationResult: unknown = JSON.parse(await file.text())
               if (
-                !Array.isArray(data) ||
-                data.some(
+                !Array.isArray(simulationResult) ||
+                simulationResult.some(
                   (record) =>
                     !record ||
                     typeof record !== "object" ||
@@ -36,7 +36,7 @@ export default function FileInputFixture() {
                 )
               )
                 throw new Error("Expected a Circuit JSON array.")
-              setCircuitJson(data)
+              setCircuitJson(simulationResult)
               setError(undefined)
             } catch (cause) {
               setError(cause instanceof Error ? cause.message : String(cause))

@@ -53,6 +53,12 @@ try {
     join(directory, "package.json"),
     JSON.stringify({ private: true, type: "module" }),
   )
+  for (const dependency of Object.keys(packed.dependencies ?? {}))
+    await symlink(
+      dirname(require.resolve(`${dependency}/package.json`)),
+      join(directory, "node_modules", dependency),
+      "dir",
+    )
   // Node loads the pure data entrypoint before any React peer is installed.
   run(
     [
@@ -61,8 +67,8 @@ try {
       "-e",
       `
     import assert from 'node:assert/strict';
-    import {formatValue,getSimulationOptions} from '@shibosoftwaredev/simulation-viewer/data';
-    assert.equal(formatValue(1e-9,'A'),'1 nA');
+    import {formatMeasurement,getSimulationOptions} from '@shibosoftwaredev/simulation-viewer/data';
+    assert.equal(formatMeasurement(1e-9,'A'),'1 nA');
     assert.deepEqual(getSimulationOptions([]),[]);
   `,
     ],
@@ -90,8 +96,7 @@ try {
     import assert from 'node:assert/strict';
     import React from 'react';
     import {renderToStaticMarkup} from 'react-dom/server';
-    import {SimulationViewer,AnalogSimulationViewer} from '@shibosoftwaredev/simulation-viewer';
-    assert.equal(SimulationViewer,AnalogSimulationViewer);
+    import {SimulationViewer} from '@shibosoftwaredev/simulation-viewer';
     assert.match(renderToStaticMarkup(React.createElement(SimulationViewer,{circuitJson:[]})),/No simulation found/);
   `,
     ],
@@ -101,10 +106,10 @@ try {
     join(directory, "consume.tsx"),
     `
     import {SimulationViewer,type SimulationViewerProps} from '@shibosoftwaredev/simulation-viewer';
-    import {prepareSimulationData} from '@shibosoftwaredev/simulation-viewer/data';
-    const props:SimulationViewerProps={circuitJson:[],showControls:false};
+    import {getSimulationResult} from '@shibosoftwaredev/simulation-viewer/data';
+    const props:SimulationViewerProps={circuitJson:[],hideControls:true};
     const viewer=<SimulationViewer {...props}/>;
-    void viewer;void prepareSimulationData;
+    void viewer;void getSimulationResult;
   `,
   )
   await writeFile(

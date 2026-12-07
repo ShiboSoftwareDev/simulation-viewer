@@ -4,6 +4,8 @@ export type SimulationCircuitJson = readonly AnyCircuitElement[]
 export type AcSweepView = "magnitude" | "phase"
 export type Sample = { x: number; y: number }
 export type Quantity = "voltage" | "current" | "phase"
+export type ChartPaneKind = Quantity | "scope"
+export type SimulationChannelId = string
 export type ScopeDisplay = {
   center: number
   offsetDivs: number
@@ -26,15 +28,15 @@ export interface SimulationSeries {
 export interface OperatingPoint {
   id: string
   label: string
-  value: number
+  reading: number
   unit: "V" | "A"
   color: string
 }
 
-export interface SimulationData {
+export interface SimulationResult {
   id: string
   name: string
-  kind: "transient" | "dc-sweep" | "ac-sweep" | "operating-point" | "eye"
+  kind: "transient" | "dc_sweep" | "ac_sweep" | "operating_point" | "eye"
   xAxis: { label: string; unit: string; scale: "linear" | "log" }
   series: SimulationSeries[]
   operatingPoints: OperatingPoint[]

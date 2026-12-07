@@ -1,12 +1,12 @@
 import { getDisplayUnit } from "../data/format"
 import type { Sample } from "../data/types"
 
-export function readValue(value: number, unit: string): string {
-  let display = getDisplayUnit(value, unit)
-  let rounded = Number((value * display.factor).toPrecision(6))
+export function formatSampleReading(magnitude: number, unit: string): string {
+  let display = getDisplayUnit(magnitude, unit)
+  let rounded = Number((magnitude * display.factor).toPrecision(6))
   if (Math.abs(rounded) >= 1000 && unit && unit !== "°" && unit !== "div") {
-    display = getDisplayUnit(value * (1 + 1e-6), unit)
-    rounded = Number((value * display.factor).toPrecision(6))
+    display = getDisplayUnit(magnitude * (1 + 1e-6), unit)
+    rounded = Number((magnitude * display.factor).toPrecision(6))
   }
   return `${rounded}${display.unit ? `${unit === "°" ? "" : " "}${display.unit}` : ""}`
 }

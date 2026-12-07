@@ -22,7 +22,7 @@ bun run build       # package → dist/
 bun run build:site  # Cosmos → cosmos-export/
 ```
 
-Package code lives in `lib/`. [Repository conventions](docs/conventions.md) records the existing tscircuit projects used as references.
+Package code lives in `lib/`. [Repository conventions](docs/conventions.md) describe the handbook rules and existing tscircuit projects used as references.
 
 ## Usage
 
@@ -52,13 +52,11 @@ React/React DOM 18+ and Circuit JSON 0.0.565+ are peer dependencies. The viewer 
 | `simulationExperimentId`, `onSimulationChange` | Controlled simulation selection. Defaults to the first result. |
 | `acSweepView`, `onAcSweepViewChange` | `"both"`, `"magnitude"`, or `"phase"`; defaults to both. |
 | `eyeDiagramId`, `onEyeDiagramChange` | Controlled eye selection. Empty ID selects the channel waveform. |
-| `showControls` | Show applicable result selectors; defaults to true. A single transient result needs none. |
-| `showGrid` | Grid visibility; defaults to true. |
+| `hideControls` | Hide result selectors when the host owns selection; defaults to false. A single transient result needs none. |
+| `hideGrid` | Hide plot grid lines; defaults to false. |
 | `isLoading`, `error` | Host-provided execution status. |
 | `width`, `height`, `plotHeight` | Optional pixel dimensions. Height defaults to 500. |
 | `className`, `containerStyle` | Host sizing and scoped styling. Use `height: "100%"` inside a parent with a defined height. |
-
-`AnalogSimulationViewer` is a deprecated alias. The deprecated `hideSchematic` compatibility prop is ignored.
 
 The component contains plots, inline trace toggles/readouts, and contextual result selectors. The host owns borders, application navigation, file input, export, and appearance controls. Those integrations have separate Cosmos fixtures.
 
@@ -73,20 +71,22 @@ The `./data` entrypoint has no React or rendering dependencies:
 ```ts
 import {
   getSimulationOptions,
-  prepareSimulationData,
+  getSimulationResult,
   toSimulationCsv,
 } from "@shibosoftwaredev/simulation-viewer/data"
 
 const simulations = getSimulationOptions(circuitJson)
-const data = prepareSimulationData({
+const selectedSimulation = simulations[0]
+if (!selectedSimulation) throw new Error("No saved simulation")
+const simulationResult = getSimulationResult({
   circuitJson,
-  simulationExperimentId: simulations[0].id,
+  simulationExperimentId: selectedSimulation.id,
   acSweepView: "magnitude",
 })
-const csv = toSimulationCsv(data)
+const csv = toSimulationCsv(simulationResult)
 ```
 
-It also exports `prepareChannelData` and `prepareEyeDiagramData`. CSV contains all original samples in physical units, independently of display reduction and trace visibility.
+It also exports `getChannelSimulationResult` and `getEyeDiagramResult`. CSV contains all original samples in physical units, independently of display reduction and trace visibility.
 
 ## Checks
 

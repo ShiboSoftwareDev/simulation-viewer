@@ -47,7 +47,7 @@ export default function ControlledSelectionFixture() {
         circuitJson={multipleSimulations}
         simulationExperimentId={simulationId}
         acSweepView={acView}
-        showControls={false}
+        hideControls
         containerStyle={{ height: "calc(100% - 40px)" }}
       />
     </>

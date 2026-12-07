@@ -5,7 +5,7 @@ export default () => (
   <SimulationViewer
     circuitJson={channelCircuit}
     eyeDiagramId="receiver-eye"
-    showControls={false}
+    hideControls
     containerStyle={{ height: "100%" }}
   />
 )

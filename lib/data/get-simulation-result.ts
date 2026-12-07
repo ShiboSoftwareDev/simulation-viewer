@@ -5,14 +5,14 @@ import type {
   SimulationTransientCurrentGraph,
   SimulationTransientVoltageGraph,
 } from "circuit-json"
-import { formatValue } from "./format"
+import { formatMeasurement } from "./format"
 import type {
   AcSweepView,
   Sample,
   ScopeDisplay,
   SimulationCircuitJson,
-  SimulationData,
   SimulationOption,
+  SimulationResult,
   SimulationSeries,
 } from "./types"
 
@@ -97,20 +97,24 @@ export function getResultId(result: SimulationAnalysisResult): string {
   }
 }
 
-export function pairSamples(
-  xs: readonly number[],
-  ys: readonly number[],
-  id: string,
-): Sample[] {
-  if (xs.length !== ys.length)
+export function pairSamples({
+  coordinates,
+  measurements,
+  resultId,
+}: {
+  coordinates: readonly number[]
+  measurements: readonly number[]
+  resultId: string
+}): Sample[] {
+  if (coordinates.length !== measurements.length)
     throw new Error(
-      `Result "${id}" has ${xs.length} coordinates and ${ys.length} values`,
+      `Result "${resultId}" has ${coordinates.length} coordinates and ${measurements.length} values`,
     )
-  return xs.map((x, index) => {
-    const y = ys[index]!
+  return coordinates.map((x, index) => {
+    const y = measurements[index]!
     if (!Number.isFinite(x) || !Number.isFinite(y))
       throw new Error(
-        `Result "${id}" contains a non-finite sample at index ${index}`,
+        `Result "${resultId}" contains a non-finite sample at index ${index}`,
       )
     return { x, y }
   })
@@ -135,7 +139,11 @@ function getTransientPoints(
     values.map(
       (_, index) => result.start_time_ms + index * result.time_per_step,
     )
-  const points = pairSamples(timestamps, values, id)
+  const points = pairSamples({
+    coordinates: timestamps,
+    measurements: values,
+    resultId: id,
+  })
   if (
     points.some((point, index) => index > 0 && point.x <= points[index - 1]!.x)
   )
@@ -143,11 +151,15 @@ function getTransientPoints(
   return points
 }
 
-function getMetadata(
-  result: SimulationAnalysisResult,
-  circuitJson: SimulationCircuitJson,
-  index: number,
-): Pick<SimulationSeries, "id" | "label" | "color" | "scope"> {
+function getTraceMetadata({
+  result,
+  circuitJson,
+  seriesIndex,
+}: {
+  result: SimulationAnalysisResult
+  circuitJson: SimulationCircuitJson
+  seriesIndex: number
+}): Pick<SimulationSeries, "id" | "label" | "color" | "scope"> {
   const id = getResultId(result)
   const current = result.type.includes("current")
   const probe = circuitJson.find((element) => {
@@ -211,7 +223,8 @@ function getMetadata(
         ? `${current ? "I" : "V"}(${probeName})`
         : sourceProbeName
           ? `${current ? "I" : "V"}(${sourceProbeName})`
-          : (result.name ?? id))
+          : (result.name ??
+            `${current ? "Current" : "Voltage"} ${seriesIndex + 1}`))
   const unitsPerDiv = current ? trace?.amps_per_div : trace?.volts_per_div
   let scope: ScopeDisplay | undefined
   if (unitsPerDiv !== undefined) {
@@ -230,18 +243,18 @@ function getMetadata(
   return {
     id,
     label: coordinate
-      ? `${baseLabel} (${formatValue(coordinate.parameter_value, coordinate.parameter_unit)})`
+      ? `${baseLabel} (${formatMeasurement(coordinate.parameter_value, coordinate.parameter_unit)})`
       : baseLabel,
     color:
       result.color ??
       trace?.color ??
       (probe && "color" in probe ? probe.color : undefined) ??
-      SERIES_COLORS[index % SERIES_COLORS.length]!,
+      SERIES_COLORS[seriesIndex % SERIES_COLORS.length]!,
     scope,
   }
 }
 
-export function prepareSimulationData({
+export function getSimulationResult({
   circuitJson,
   simulationExperimentId,
   acSweepView = "magnitude",
@@ -249,7 +262,7 @@ export function prepareSimulationData({
   circuitJson: SimulationCircuitJson
   simulationExperimentId: string
   acSweepView?: AcSweepView
-}): SimulationData {
+}): SimulationResult {
   const experiment = circuitJson.find(
     (element) =>
       element.type === "simulation_experiment" &&
@@ -263,29 +276,29 @@ export function prepareSimulationData({
     )
   const kind =
     experiment.experiment_type === "spice_ac_analysis"
-      ? "ac-sweep"
+      ? "ac_sweep"
       : experiment.experiment_type === "spice_dc_sweep"
-        ? "dc-sweep"
+        ? "dc_sweep"
         : experiment.experiment_type === "spice_dc_operating_point"
-          ? "operating-point"
+          ? "operating_point"
           : "transient"
   const logarithmic =
-    kind === "ac-sweep" && experiment.ac_sweep_type !== "linear"
-  const data: SimulationData = {
+    kind === "ac_sweep" && experiment.ac_sweep_type !== "linear"
+  const simulationResult: SimulationResult = {
     id: simulationExperimentId,
     name: experiment.name,
     kind,
     xAxis: {
       label:
-        kind === "ac-sweep"
+        kind === "ac_sweep"
           ? "Frequency"
-          : kind === "dc-sweep"
+          : kind === "dc_sweep"
             ? "DC sweep"
             : "Time",
       unit:
-        kind === "ac-sweep"
+        kind === "ac_sweep"
           ? "Hz"
-          : kind === "dc-sweep"
+          : kind === "dc_sweep"
             ? (experiment.dc_sweep_unit ?? "")
             : "ms",
       scale: logarithmic ? "log" : "linear",
@@ -300,23 +313,27 @@ export function prepareSimulationData({
       (result) => result.simulation_experiment_id === simulationExperimentId,
     )
   for (const [index, result] of results.entries()) {
-    const metadata = getMetadata(result, circuitJson, index)
+    const metadata = getTraceMetadata({
+      result: result,
+      circuitJson: circuitJson,
+      seriesIndex: index,
+    })
     const current = result.type.includes("current")
     let points: Sample[]
     switch (result.type) {
       case "simulation_dc_operating_point_voltage":
       case "simulation_dc_operating_point_current": {
-        const value =
+        const reading =
           result.type === "simulation_dc_operating_point_voltage"
             ? result.voltage
             : result.current
-        if (!Number.isFinite(value))
+        if (!Number.isFinite(reading))
           throw new Error(
             `Result "${metadata.id}" has a non-finite operating point`,
           )
-        data.operatingPoints.push({
+        simulationResult.operatingPoints.push({
           ...metadata,
-          value,
+          reading,
           unit: current ? "A" : "V",
         })
         continue
@@ -328,19 +345,20 @@ export function prepareSimulationData({
         break
       case "simulation_dc_sweep_voltage_graph":
       case "simulation_dc_sweep_current_graph":
-        if (kind !== "dc-sweep") continue
-        data.xAxis.unit = result.sweep_unit
-        points = pairSamples(
-          result.sweep_values,
-          result.type === "simulation_dc_sweep_voltage_graph"
-            ? result.voltage_levels
-            : result.current_levels,
-          metadata.id,
-        )
+        if (kind !== "dc_sweep") continue
+        simulationResult.xAxis.unit = result.sweep_unit
+        points = pairSamples({
+          coordinates: result.sweep_values,
+          measurements:
+            result.type === "simulation_dc_sweep_voltage_graph"
+              ? result.voltage_levels
+              : result.current_levels,
+          resultId: metadata.id,
+        })
         break
       case "simulation_ac_sweep_voltage_graph":
       case "simulation_ac_sweep_current_graph": {
-        if (kind !== "ac-sweep") continue
+        if (kind !== "ac_sweep") continue
         const complex =
           result.type === "simulation_ac_sweep_voltage_graph"
             ? result.complex_voltages
@@ -354,10 +372,14 @@ export function prepareSimulationData({
             ? (Math.atan2(im, re) * 180) / Math.PI
             : Math.hypot(re, im)
         })
-        const paired = pairSamples(result.frequencies_hz, values, metadata.id)
+        const paired = pairSamples({
+          coordinates: result.frequencies_hz,
+          measurements: values,
+          resultId: metadata.id,
+        })
         points = logarithmic ? paired.filter((point) => point.x > 0) : paired
         if (points.length !== paired.length)
-          data.warnings.push(
+          simulationResult.warnings.push(
             `${metadata.label}: omitted ${paired.length - points.length} non-positive frequency samples from the logarithmic plot.`,
           )
         break
@@ -372,8 +394,8 @@ export function prepareSimulationData({
         throw new Error(`Result "${metadata.id}" coordinates must be monotonic`)
       if (nextDirection !== 0) direction = nextDirection
     }
-    const phase = kind === "ac-sweep" && acSweepView === "phase"
-    data.series.push({
+    const phase = kind === "ac_sweep" && acSweepView === "phase"
+    simulationResult.series.push({
       ...metadata,
       scope: kind === "transient" ? metadata.scope : undefined,
       points,
@@ -381,7 +403,7 @@ export function prepareSimulationData({
       unit: phase ? "°" : current ? "A" : "V",
     })
   }
-  return data
+  return simulationResult
 }
 
 export function getDisplayY(point: Sample, series: SimulationSeries): number {

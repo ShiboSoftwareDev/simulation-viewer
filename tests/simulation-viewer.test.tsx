@@ -7,13 +7,13 @@ import {
   biasCircuit,
   transientCircuit,
 } from "../examples/data/circuit-to-svg"
-import { AnalogSimulationViewer, SimulationViewer } from "../lib"
-import { readValue } from "../lib/utils/measurements"
+import { SimulationViewer } from "../lib"
+import { formatSampleReading } from "../lib/utils/measurements"
 
 test("compact measurement labels normalize prefix boundaries and degree symbols", () => {
-  expect(readValue(0.000999999999, "V")).toBe("1 mV")
-  expect(readValue(-999.999999, "V")).toBe("-1 kV")
-  expect(readValue(-45, "°")).toBe("-45°")
+  expect(formatSampleReading(0.000999999999, "V")).toBe("1 mV")
+  expect(formatSampleReading(-999.999999, "V")).toBe("-1 kV")
+  expect(formatSampleReading(-45, "°")).toBe("-45°")
 })
 
 test("server rendering produces native charts and no image/transform navigation", () => {
@@ -72,26 +72,14 @@ test("AC defaults to linked magnitude and phase, with a controlled single-pane o
   expect(phase).not.toMatch(/Voltage versus Frequency/)
 })
 
-test("compatibility export uses the same independent viewer", () => {
-  expect(AnalogSimulationViewer).toBe(SimulationViewer)
-  expect(
-    renderToStaticMarkup(
-      <AnalogSimulationViewer
-        circuitJson={transientCircuit}
-        hideSchematic={false}
-      />,
-    ),
-  ).toMatch(/Voltage versus Time/)
-})
-
 test("hosts can render controlled results without selectors or application chrome", () => {
   const html = renderToStaticMarkup(
     <SimulationViewer
       circuitJson={allCircuits}
       simulationExperimentId="simulation_experiment_ac_decade_sweep"
       acSweepView="phase"
-      showControls={false}
-      showGrid={false}
+      hideControls
+      hideGrid
       height={300}
     />,
   )
@@ -108,7 +96,7 @@ test("a host can select an eye without displaying result controls", () => {
     <SimulationViewer
       circuitJson={channelCircuit}
       eyeDiagramId="receiver-eye"
-      showControls={false}
+      hideControls
     />,
   )
   expect(html).toMatch(/42 eye windows/)
